@@ -7,6 +7,11 @@ Audit the live machine, verify whether the active local AI model is the best fit
 - Never bind inference servers to `0.0.0.0`; keep them strictly on `127.0.0.1`.
 - Use only built-in Omarchy tools (`omarchy-snapshot`) and local file backups in `~/.local/state/omarchy-local-ai/backups/`—do NOT assume or reference any third-party dotfile backup tool.
 
+### Memory Fit Rule (applies to the active model)
+- The model's file size must fit **dedicated** AI memory with at least ~25% (minimum 4 GB) reserved for the KV cache, compute buffers, and the agent's fixed prompt budget (system prompt + skills + tool schemas). Hermes in particular defaults to a very large context window and needs real cache headroom to run well.
+- If the active model violates this (e.g. a 23 GB model on a 16 GB card), treat it as a fitness failure and consider the swap (within the 1-swap cap) in favour of a model that fits with headroom. Hybrid offload into system RAM is a fallback of last resort, not a default.
+- When writing `deploy-final.sh`, set `--ctx-size` from the tier guidance below so weights + cache together stay inside dedicated memory.
+
 ### Step 1: Read State & Audit Hardware
 1. Read `~/.local/state/omarchy-local-ai/state.env` (`STAGE1_SWAPS`, `MAX_SWAPS`, `GPU_MODE`, `USABLE_GB`, `TIER`, `ACTIVE_MODEL`).
 2. Run read-only probes:

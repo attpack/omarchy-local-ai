@@ -218,55 +218,65 @@ else
 fi
 
 # Pick the starter model dynamically from the live Lemonade catalog instead
-# of hard-coding names: among llamacpp-family text models that fit the memory
-# budget (AI memory + half of available system RAM, since hybrid offload into
-# system RAM is expected below ~16 GB), prefer coding-oriented models, then
-# take the largest. Excludes omni/vision/audio/image models. Stage 1 then
-# runs the real fitness checks and may swap the model (capped at 1 swap).
+# of hard-coding names. Policy: the model must fit *dedicated* memory with a
+# reserve left for the KV cache, compute buffers, and the agent's own prompt
+# budget (Hermes defaults to a very large context window — the cache must fit
+# alongside the weights). Reserve = ~25% of usable memory, minimum 4 GB.
+# Only if nothing fits do we fall back to hybrid offload (VRAM + system RAM)
+# and say so loudly. Among candidates, prefer coding-oriented models and take
+# the largest that fits. Stage 1 then runs the real fitness checks and may
+# swap the model (capped at 1 swap).
 # Override with: STARTER_MODEL=<name> ./stage0-bootstrap.sh
 select_starter_model() {
-  local total_gb avail_gb budget_gb cap_gb
+  local total_gb avail_gb reserve_gb fit_budget hybrid_budget
   total_gb=$(( $(awk '/MemTotal/ {print $2}' /proc/meminfo) / 1024 / 1024 ))
   avail_gb=$(( $(awk '/MemAvailable/ {print $2}' /proc/meminfo) / 1024 / 1024 ))
-  # Budget: dedicated AI memory + half of *available* (not total) system RAM,
-  # since hybrid offload into system RAM is expected below ~16 GB.
-  budget_gb=$(( USABLE_GB + avail_gb / 2 ))
-  # On APUs the GTT is carved out of system RAM, so usable+RAM would
-  # double-count physical memory; cap the budget at what actually exists.
-  if [[ "$GPU_MODE" == "apu-unified" ]]; then
-    cap_gb=$(( total_gb * 95 / 100 ))
-  else
-    cap_gb=$(( USABLE_GB + total_gb ))
-  fi
-  (( budget_gb > cap_gb )) && budget_gb=$cap_gb
+
+  reserve_gb=$(( USABLE_GB / 4 ))
+  (( reserve_gb < 4 )) && reserve_gb=4
+  fit_budget=$(( USABLE_GB - reserve_gb ))
+  hybrid_budget=$(( USABLE_GB + avail_gb / 2 ))
+  (( hybrid_budget > total_gb * 95 / 100 )) && hybrid_budget=$(( total_gb * 95 / 100 ))
+
+  # $1 = budget; prints "name size" for the best coding-preferred fit.
+  _catalog_pick() {
+    lemonade list 2>/dev/null | awk -v budget="$1" '
+      $4 ~ /^llamacpp/ && $3 ~ /^[0-9.]+$/ && ($3 + 0) <= (budget + 0) &&
+      $1 !~ /-MTP/ && $1 !~ /[Oo]mni|-VL|[Ii]mage|[Aa]udio|[Ss]peech|[Tt][Tt][Ss]/ {
+        coding = ($1 ~ /[Cc]oder|[Cc]ode|devstral|[Qq]wen|[Dd]eep[Ss]eek|gpt-oss|starcoder/)
+        if (coding && (($3 + 0) > best_coding || best_coding == 0)) { best_coding = $3 + 0; name = $1 }
+        if (($3 + 0) > best_any || best_any == 0) { best_any = $3 + 0; any_name = $1 }
+      }
+      END {
+        if (best_coding > 0) printf "%s %.2f\n", name, best_coding
+        else if (best_any > 0) printf "%s %.2f\n", any_name, best_any
+      }' || true
+  }
 
   local catalog
-  catalog="$(lemonade list 2>/dev/null | awk -v budget="$budget_gb" '
-    $4 ~ /^llamacpp/ && $3 ~ /^[0-9.]+$/ && ($3 + 0) <= (budget + 0) &&
-    $1 !~ /-MTP/ && $1 !~ /[Oo]mni|-VL|[Ii]mage|[Aa]udio|[Ss]peech|[Tt][Tt][Ss]/ {
-      coding = ($1 ~ /[Cc]oder|[Cc]ode|devstral|[Qq]wen|[Dd]eep[Ss]eek|gpt-oss|starcoder/)
-      if (coding && (($3 + 0) > best_coding || best_coding == 0)) { best_coding = $3 + 0; name = $1 }
-      if (($3 + 0) > best_any || best_any == 0) { best_any = $3 + 0; any_name = $1 }
-    }
-    END {
-      if (best_coding > 0) printf "%s %.2f\n", name, best_coding
-      else if (best_any > 0) printf "%s %.2f\n", any_name, best_any
-    }' || true)"
+  catalog="$(_catalog_pick "$fit_budget")"
+  if [[ -n "$catalog" ]]; then
+    STARTER_MODEL="${catalog%% *}"
+    echo "Catalog pick: ${STARTER_MODEL} (${catalog##* } GB, fits dedicated memory with ${reserve_gb} GB cache reserve)"
+    return 0
+  fi
 
+  # Nothing fits dedicated memory: fall back to hybrid offload, loudly.
+  catalog="$(_catalog_pick "$hybrid_budget")"
   if [[ -z "$catalog" ]]; then
     if ! lemonade list >/dev/null 2>&1; then
       echo "ERROR: Could not query the Lemonade catalog." >&2
       echo "       Is the Lemonade server running? (systemctl --user start lemond)" >&2
     else
-      echo "ERROR: No llamacpp model in the Lemonade catalog fits the memory budget (${budget_gb} GB)." >&2
+      echo "ERROR: No llamacpp model in the Lemonade catalog fits even the hybrid budget (${hybrid_budget} GB)." >&2
     fi
     echo "       Or override manually: STARTER_MODEL=<model-name> $0" >&2
     return 1
   fi
-
   STARTER_MODEL="${catalog%% *}"
-  local model_size="${catalog##* }"
-  echo "Catalog pick: ${STARTER_MODEL} (${model_size} GB, budget ${budget_gb} GB)"
+  echo "WARN: no model fits dedicated memory (${fit_budget} GB budget);" >&2
+  echo "      falling back to ${STARTER_MODEL} (${catalog##* } GB) which will offload" >&2
+  echo "      into system RAM — slower, and cache headroom is tight." >&2
 }
 
 if [[ -n "${STARTER_MODEL:-}" ]]; then
