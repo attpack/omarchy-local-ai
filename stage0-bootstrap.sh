@@ -41,16 +41,20 @@ checkpoint() {
   done
 
   if command -v omarchy-snapshot >/dev/null 2>&1; then
-    echo "-> omarchy-snapshot detected. Create a built-in OS snapshot for ${label}? [y/N]"
+    echo "-> omarchy-snapshot detected. Create a built-in OS snapshot for ${label}? [Y/n]"
     # Read from /dev/tty so the prompt still works when this script is
-    # invoked through a pipe (e.g. curl | bash); default to No if none.
-    # Note: -r /dev/tty can be true even when it can't be opened, so test
-    # an actual open.
-    local reply=""
+    # invoked through a pipe (e.g. curl | bash). Note: -r /dev/tty can be
+    # true even when it can't be opened, so test an actual open.
+    # Default is YES (bare Enter = yes): restore points are the safety net,
+    # so the easy path should be the safe path. With no tty we cannot ask,
+    # and omarchy-snapshot needs sudo (which cannot prompt without a tty),
+    # so we skip rather than hang.
+    local reply="" have_tty=0
     if (exec </dev/tty) 2>/dev/null; then
+      have_tty=1
       read -r reply < /dev/tty 2>/dev/null || reply=""
     fi
-    if [[ "$reply" =~ ^[Yy]$ ]]; then
+    if (( have_tty )) && [[ ! "$reply" =~ ^[Nn] ]]; then
       omarchy-snapshot create \
         && echo "-> Built-in OS snapshot created (list with: omarchy-snapshot list)." \
         || echo "WARN: omarchy-snapshot create failed; local file backup is still saved."
