@@ -30,11 +30,18 @@ has_tty() { (exec </dev/tty) 2>/dev/null; }
 
 ask_yes_no() {
   # $1 = prompt, $2 = default (y|n). Sets REPLY_YES=1/0. Only call when has_tty.
+  # Note: prompt is printed with printf because `read -p` writes it to stderr,
+  # which we must not redirect; and this function always returns 0 so that
+  # `set -e` in the caller does not abort on a "no" answer.
   local prompt="$1" default="${2:-n}" reply=""
   REPLY_YES=0
-  read -r -p "$prompt" reply </dev/tty 2>/dev/null || reply=""
+  printf '%s' "$prompt" >&2
+  read -r reply </dev/tty 2>/dev/null || reply=""
   [[ -z "$reply" ]] && reply="$default"
-  [[ "$reply" =~ ^[Yy]$ ]] && REPLY_YES=1
+  if [[ "$reply" =~ ^[Yy]$ ]]; then
+    REPLY_YES=1
+  fi
+  return 0
 }
 
 preflight_updates() {
