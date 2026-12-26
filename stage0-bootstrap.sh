@@ -173,7 +173,7 @@ fi
 
 # Use Lemonade's configured port (package default is 13305), not a hardcoded
 # one — machines differ.
-_detected_port="$(lemonade config 2>/dev/null | awk '$1 == "port" && $2 ~ /^[0-9]+$/ {print $2; exit}')"
+_detected_port="$(lemonade config 2>/dev/null | awk '$1 == "port" && $2 ~ /^[0-9]+$/ {print $2; exit}' || true)"
 [[ -n "$_detected_port" ]] && PORT="$_detected_port"
 ENDPOINT="http://${HOST}:${PORT}/v1"
 echo "-> Lemonade endpoint: ${ENDPOINT}"
@@ -251,7 +251,7 @@ select_starter_model() {
     END {
       if (best_coding > 0) printf "%s %.2f\n", name, best_coding
       else if (best_any > 0) printf "%s %.2f\n", any_name, best_any
-    }')"
+    }' || true)"
 
   if [[ -z "$catalog" ]]; then
     if ! lemonade list >/dev/null 2>&1; then
