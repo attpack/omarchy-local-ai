@@ -144,6 +144,17 @@ MEM_INFO=$(detect_memory)
 GPU_MODE="${MEM_INFO%%:*}"
 USABLE_GB="${MEM_INFO##*:}"
 
+# Preserve Stage 1 progress across re-runs/upgrades: the 1-swap cap must
+# survive an installer re-run, otherwise Stage 1 could swap a second time.
+PRESERVED_SWAPS=0
+if [[ -f "$STATE_FILE" ]]; then
+  _old_swaps="$(grep -E '^STAGE1_SWAPS=' "$STATE_FILE" | cut -d= -f2 || true)"
+  if [[ "$_old_swaps" =~ ^[0-9]+$ ]]; then
+    PRESERVED_SWAPS="$_old_swaps"
+    (( PRESERVED_SWAPS > 0 )) && echo "-> Preserving Stage 1 progress from previous install (STAGE1_SWAPS=${PRESERVED_SWAPS})."
+  fi
+fi
+
 echo "Detected mode: $GPU_MODE | Usable AI memory: ${USABLE_GB} GB"
 if (( USABLE_GB < MIN_MEM_GB )); then
   echo "ERROR: Usable AI memory (${USABLE_GB} GB) is below the ${MIN_MEM_GB} GB minimum." >&2
@@ -234,7 +245,7 @@ if command -v lemonade >/dev/null 2>&1; then
 fi
 
 cat > "$STATE_FILE" <<EOF
-STAGE1_SWAPS=0
+STAGE1_SWAPS=$PRESERVED_SWAPS
 MAX_SWAPS=1
 GPU_MODE=$GPU_MODE
 USABLE_GB=$USABLE_GB
@@ -255,9 +266,17 @@ if [[ -f "$SCRIPT_DIR/stage1-architect-prompt.md" ]]; then
   cp -a "$SCRIPT_DIR/stage1-architect-prompt.md" "$PROMPT_DST"
 fi
 
-if ! command -v hermes >/dev/null 2>&1; then
-  echo "NOTE: Hermes Agent is not installed yet."
-  echo "Install it from the official Nous Research repo (pinned release tag), then run Stage 1."
+# Stage 1 is harness-agnostic: the prompt is plain Markdown that any coding
+# agent can run. Prefer Pi (Omarchy's default harness), fall back to Hermes.
+if command -v pi >/dev/null 2>&1; then
+  echo "Next: launch Pi and run the Stage 1 prompt:"
+  echo "  pi \"\$(cat $PROMPT_DST)\""
+elif command -v hermes >/dev/null 2>&1; then
+  echo "NOTE: Hermes Agent found. Launch it and pass: $PROMPT_DST"
+else
+  echo "NOTE: Neither Pi nor Hermes Agent found in PATH."
+  echo "Install one of them (Pi is Omarchy's default harness), then run Stage 1."
+  echo "Stage 1 prompt: $PROMPT_DST"
 fi
 
 if curl -sf "${ENDPOINT}/models" >/dev/null 2>&1; then
@@ -267,4 +286,3 @@ else
 fi
 
 echo "Stage 0 complete."
-echo "Next: Launch Hermes and feed $PROMPT_DST"

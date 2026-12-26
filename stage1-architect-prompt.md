@@ -35,10 +35,10 @@ Run a lightweight 3-part check in `/tmp/omarchy-ai-audit`:
 
 ### Step 4: Generate `deploy-final.sh` (With Built-in Rollback)
 Write `~/.local/state/omarchy-local-ai/deploy-final.sh` (do NOT run it) containing:
-1. A `checkpoint "pre-final-deploy"` function at the top that copies existing AI/IDE/Hermes configs to `~/.local/state/omarchy-local-ai/backups/<timestamp>-pre-final-deploy/`, saves the path to `~/.local/state/omarchy-local-ai/last-checkpoint.txt`, and prompts before running `omarchy-snapshot create`.
+1. A `checkpoint "pre-final-deploy"` function at the top that copies existing AI/IDE/agent-harness configs (including `~/.hermes/` if present) to `~/.local/state/omarchy-local-ai/backups/<timestamp>-pre-final-deploy/`, saves the path to `~/.local/state/omarchy-local-ai/last-checkpoint.txt`, and prompts before running `omarchy-snapshot create`.
 2. Systemd user unit (`~/.config/systemd/user/omarchy-llm.service`) bound to `127.0.0.1` with Flash Attention, tier-matched `--ctx-size`, and prompt/slot caching.
 3. Omarchy defaults (`~/.config/environment.d/ai.conf` + shell helpers `ai-status`, `ai-start`, `ai-stop`, `ai-logs`, `ai-swap`).
 4. VS Code `Continue` config wired to `http://127.0.0.1:8000/v1` (Chat/Inline Edit only; autocomplete off).
-5. `~/.hermes/MEMORY.md` documenting this machine's hardware tier, `pacman`/`yay` safety rules, Hyprland config paths, and mandatory approval gates before `sudo`, package installs/removes, `rm -rf`, kernel/bootloader edits, or dotfile edits.
+5. An agent memory file for the active harness (`~/.hermes/MEMORY.md` for Hermes, or the Pi-equivalent instructions file) documenting this machine's hardware tier, `pacman`/`yay` safety rules, Hyprland config paths, and mandatory approval gates before `sudo`, package installs/removes, `rm -rf`, kernel/bootloader edits, or dotfile edits.
 6. An optional Hyprland scratchpad/keybind snippet printed as text (do NOT overwrite `hyprland.conf`).
 7. A reminder to run `check-deploy.sh` before executing `deploy-final.sh`, and `rollback-last.sh` if anything needs reverting.

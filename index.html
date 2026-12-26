@@ -95,8 +95,8 @@
 
   <h2>How it works (two stages)</h2>
   <ol>
-    <li><strong>Stage 0</strong> — the install command above. Checkpoint, hardware detection, starter model pulled and aliased via Lemonade.</li>
-    <li><strong>Stage 1</strong> — start Lemonade on loopback, then feed <code>~/.local/state/omarchy-local-ai/stage1-architect-prompt.md</code> to Hermes. It audits the machine and writes a reviewable <code>deploy-final.sh</code> (never runs anything itself).</li>
+    <li><strong>Stage 0</strong> — the install command above. Checks for system updates (offers to run <code>omarchy update</code>), creates a rollback checkpoint, detects your GPU (NVIDIA/AMD/Intel/discrete/APU/mixed), queries the Lemonade catalog for the best-fitting model, and pulls it. Safe to re-run: upgrades preserve your progress.</li>
+    <li><strong>Stage 1</strong> — start Lemonade on loopback, then run <code>~/.local/state/omarchy-local-ai/stage1-architect-prompt.md</code> with your agent — <a href="https://github.com/earendil-works/pi">Pi</a> (Omarchy's default) or Hermes. It audits the machine and writes a reviewable <code>deploy-final.sh</code> (never runs anything itself).</li>
     <li><strong>Review &amp; deploy</strong> — lint with <code>check-deploy</code>, read <code>deploy-final.sh</code>, then run it yourself.</li>
     <li><strong>Rollback</strong> — <code>rollback-last</code> restores user configs anytime; <code>omarchy-snapshot restore &lt;id&gt;</code> for full OS rollback.</li>
   </ol>
@@ -106,8 +106,10 @@
     <li>Omarchy Linux (or Arch with the same tools)</li>
     <li>8 GB+ of usable AI memory (discrete VRAM or APU GTT; smaller tiers use hybrid offload into system RAM)</li>
     <li><a href="https://github.com/lemonade-sdk/lemonade">Lemonade</a> server installed (<code>pacman -S lemonade-server</code>)</li>
-    <li><a href="https://github.com/NousResearch/Hermes-Agent">Hermes</a> for Stage 1 (optional at install time)</li>
+    <li><a href="https://github.com/earendil-works/pi">Pi</a> (Omarchy's default) or <a href="https://github.com/NousResearch/Hermes-Agent">Hermes</a> for Stage 1 (optional at install time)</li>
   </ol>
+
+  <p class="note">Full scenario guide (fresh install, upgrades, no harness, rollback): <a href="https://github.com/attpack/omarchy-local-ai/blob/main/WORKFLOWS.md">WORKFLOWS.md</a></p>
 
   <p class="note">Source: <a href="https://github.com/attpack/omarchy-local-ai">github.com/attpack/omarchy-local-ai</a> — review before running.</p>
 </div>

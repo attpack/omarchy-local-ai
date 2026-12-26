@@ -23,8 +23,20 @@ if [[ "$(uname -s)" != "Linux" ]]; then
 fi
 
 # --- Pre-flight: check for pending system updates -------------------------
-# Fresh Omarchy builds often have pending updates; kernel/firmware updates
-# require a reboot before continuing, so we stop and tell the user.
+# Fresh Omarchy builds often have pending updates. Kernel/firmware updates
+# require a reboot, so we offer to run `omarchy update` and then stop for a
+# reboot before continuing.
+has_tty() { (exec </dev/tty) 2>/dev/null; }
+
+ask_yes_no() {
+  # $1 = prompt, $2 = default (y|n). Sets REPLY_YES=1/0. Only call when has_tty.
+  local prompt="$1" default="${2:-n}" reply=""
+  REPLY_YES=0
+  read -r -p "$prompt" reply </dev/tty 2>/dev/null || reply=""
+  [[ -z "$reply" ]] && reply="$default"
+  [[ "$reply" =~ ^[Yy]$ ]] && REPLY_YES=1
+}
+
 preflight_updates() {
   if [[ "${SKIP_UPDATE_CHECK:-0}" == "1" ]]; then
     echo "-> Update check skipped (SKIP_UPDATE_CHECK=1)."
@@ -55,32 +67,54 @@ preflight_updates() {
   printf '%s\n' "$updates" | sed 's/^/     /' | head -n 20
   (( count > 20 )) && echo "     ... ($(( count - 20 )) more)"
 
-  if (( kernel_pkgs > 0 )); then
-    echo ""
-    echo "ERROR: Kernel/firmware updates are pending (${kernel_pkgs} packages)." >&2
-    echo "       A reboot is REQUIRED after applying them before this install is safe." >&2
-    echo "       Run:  omarchy update   (or: sudo pacman -Syu)" >&2
-    echo "       Then: reboot, and re-run this installer." >&2
-    echo "       To skip this check:  SKIP_UPDATE_CHECK=1 curl -fsSL <url> | bash" >&2
-    exit 1
+  local update_cmd=""
+  if command -v omarchy >/dev/null 2>&1; then
+    update_cmd="omarchy update"
   fi
 
-  echo ""
-  echo "WARN: ${count} non-kernel updates are pending. Recommended before installing:" >&2
-  echo "        omarchy update" >&2
-  local reply="" have_tty=0
-  # -r /dev/tty can be true even when it can't be opened; test an actual open.
-  if (exec </dev/tty) 2>/dev/null; then
-    have_tty=1
-  fi
-  if (( have_tty )); then
-    read -r -p "    Continue anyway? [y/N] " reply </dev/tty 2>/dev/null || reply=""
-    if [[ ! "$reply" =~ ^[Yy]$ ]]; then
-      echo "Aborted. Run 'omarchy update' first, then re-run the installer."
+  if (( kernel_pkgs > 0 )); then
+    echo ""
+    echo "Kernel/firmware updates are pending (${kernel_pkgs} packages)." 
+    echo "A reboot is required after applying them before this install is safe."
+    if has_tty && [[ -n "$update_cmd" ]]; then
+      ask_yes_no "    Run '${update_cmd}' now? [Y/n] " y
+      if (( REPLY_YES )); then
+        # sudo/omarchy will prompt on the tty
+        eval "$update_cmd" </dev/tty || {
+          echo "ERROR: update failed; fix it and re-run the installer." >&2
+          exit 1
+        }
+        echo ""
+        echo "=== Update applied. Please reboot, then re-run this installer: ==="
+        echo "    curl -fsSL https://attpack.github.io/omarchy-local-ai/install.sh | bash"
+        exit 0
+      fi
+      echo "WARN: continuing WITHOUT the kernel update, against recommendation." >&2
+    elif [[ -n "$update_cmd" ]]; then
+      echo "ERROR: run '${update_cmd}', reboot, then re-run this installer." >&2
+      echo "       To skip this check: SKIP_UPDATE_CHECK=1 curl -fsSL <url> | bash" >&2
+      exit 1
+    else
+      echo "ERROR: run 'sudo pacman -Syu', reboot, then re-run this installer." >&2
+      echo "       To skip this check: SKIP_UPDATE_CHECK=1 curl -fsSL <url> | bash" >&2
       exit 1
     fi
+    return 0
+  fi
+
+  # Non-kernel updates only: offer, but don't block.
+  echo ""
+  echo "WARN: ${count} non-kernel updates are pending."
+  if has_tty && [[ -n "$update_cmd" ]]; then
+    ask_yes_no "    Run '${update_cmd}' now? [y/N] " n
+    if (( REPLY_YES )); then
+      eval "$update_cmd" </dev/tty || echo "WARN: update failed; continuing anyway." >&2
+    else
+      echo "    Continuing without updating (recommended: ${update_cmd})." >&2
+    fi
   else
-    echo "    (no interactive terminal: continuing; set SKIP_UPDATE_CHECK=1 to silence)" >&2
+    echo "    Recommended before installing: ${update_cmd:-sudo pacman -Syu}" >&2
+    echo "    (non-interactive: continuing; SKIP_UPDATE_CHECK=1 silences this)" >&2
   fi
 }
 
@@ -95,6 +129,11 @@ if ! curl -fsSL "$TARBALL_URL" -o "${TMP_DIR}/repo.tar.gz"; then
   exit 1
 fi
 
+# Fresh vs upgrade: an existing install dir means this is an update run.
+INSTALL_MODE="fresh"
+[[ -d "$INSTALL_DIR" ]] && INSTALL_MODE="upgrade"
+echo "-> Install mode: ${INSTALL_MODE}"
+
 echo "-> Extracting to ${INSTALL_DIR}..."
 mkdir -p "$INSTALL_DIR"
 tar -xzf "${TMP_DIR}/repo.tar.gz" -C "$TMP_DIR"
@@ -103,6 +142,16 @@ SRC_DIR="${TMP_DIR}/${REPO_NAME}-${BRANCH}"
 # Copy repo contents (preserving existing installs on re-run)
 cp -a "${SRC_DIR}/." "$INSTALL_DIR/"
 chmod +x "$INSTALL_DIR"/*.sh
+
+# Stamp install info for version awareness (state dir, never clobbered by
+# repo copies).
+mkdir -p "${HOME}/.local/state/${REPO_NAME}"
+cat > "${HOME}/.local/state/${REPO_NAME}/install-info" <<EOF
+INSTALLED_AT=$(date -Iseconds)
+INSTALL_MODE=${INSTALL_MODE}
+REPO=${REPO_OWNER}/${REPO_NAME}
+REF=${BRANCH}
+EOF
 
 echo "-> Installing helper scripts into ${BIN_DIR}..."
 mkdir -p "$BIN_DIR"
