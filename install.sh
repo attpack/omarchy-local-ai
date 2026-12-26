@@ -129,7 +129,7 @@ preflight_updates
 
 # Lemonade is required for Stage 0. Offer to install it on a fresh system
 # (same ask-then-act pattern as the update check).
-if ! command -v lemonade >/dev/null 2>&1 && ! command -v lemonade-server >/dev/null 2>&1; then
+if ! command -v lemonade >/dev/null 2>&1; then
   echo ""
   echo "Lemonade (the local model server) is not installed."
   if has_tty; then

@@ -4,7 +4,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MIN_MEM_GB=8
 HOST="127.0.0.1"
-PORT="8000"
+PORT="13305"  # fallback; real value is read from `lemonade config` below
 ENDPOINT="http://${HOST}:${PORT}/v1"
 ALIAS_NAME="omarchy-coding"
 STATE_DIR="$HOME/.local/state/omarchy-local-ai"
@@ -162,35 +162,50 @@ if (( USABLE_GB < MIN_MEM_GB )); then
   exit 1
 fi
 
-if ! command -v lemonade >/dev/null 2>&1 && ! command -v lemonade-server >/dev/null 2>&1; then
-  echo "ERROR: Lemonade CLI/server not found in PATH." >&2
+# The package `lemonade-server` provides the `lemonade` CLI and the `lemond`
+# server binary (there is no `lemonade-server` binary).
+if ! command -v lemonade >/dev/null 2>&1; then
+  echo "ERROR: Lemonade CLI not found in PATH." >&2
   echo "       Install it with: sudo pacman -S --needed lemonade-server" >&2
   echo "       (or see https://github.com/lemonade-sdk/lemonade)" >&2
   exit 1
 fi
 
+# Use Lemonade's configured port (package default is 13305), not a hardcoded
+# one — machines differ.
+_detected_port="$(lemonade config 2>/dev/null | awk '$1 == "port" && $2 ~ /^[0-9]+$/ {print $2; exit}')"
+[[ -n "$_detected_port" ]] && PORT="$_detected_port"
+ENDPOINT="http://${HOST}:${PORT}/v1"
+echo "-> Lemonade endpoint: ${ENDPOINT}"
+
 # The catalog query (and model pull) talk to the Lemonade server, which is
-# not running on a fresh install. Start it in the background if needed; a
-# proper systemd user unit is created later by deploy-final.sh.
+# not running on a fresh install. Start it if needed: prefer the systemd user
+# unit shipped by the package (lemond.service — survives reboots), falling
+# back to a background process.
 if ! curl -sf "${ENDPOINT}/models" >/dev/null 2>&1; then
-  if command -v lemonade-server >/dev/null 2>&1; then
-    echo "-> Lemonade server not running; starting it on ${ENDPOINT} (background)..."
-    nohup lemonade-server serve --host "$HOST" --port "$PORT" \
-      >"$STATE_DIR/lemonade-server.log" 2>&1 &
+  server_ready=0
+  if systemctl --user list-unit-files 2>/dev/null | grep -q '^lemond.service'; then
+    echo "-> Lemonade server not running; enabling systemd user unit (lemond)..."
+    if systemctl --user enable --now lemond >/dev/null 2>&1; then
+      for _ in $(seq 1 30); do
+        curl -sf "${ENDPOINT}/models" >/dev/null 2>&1 && { server_ready=1; break; }
+        sleep 1
+      done
+    fi
+  fi
+  if (( ! server_ready )) && command -v lemond >/dev/null 2>&1; then
+    echo "-> Falling back to background lemond process..."
+    nohup lemond >"$STATE_DIR/lemonade-server.log" 2>&1 &
     disown 2>/dev/null || true
-    local_ready=0
     for _ in $(seq 1 30); do
-      if curl -sf "${ENDPOINT}/models" >/dev/null 2>&1; then
-        local_ready=1
-        break
-      fi
+      curl -sf "${ENDPOINT}/models" >/dev/null 2>&1 && { server_ready=1; break; }
       sleep 1
     done
-    if (( local_ready )); then
-      echo "-> Lemonade server is up."
-    else
-      echo "WARN: server did not respond within 30s; see $STATE_DIR/lemonade-server.log" >&2
-    fi
+  fi
+  if (( server_ready )); then
+    echo "-> Lemonade server is up."
+  else
+    echo "WARN: server did not come up within 30s; see $STATE_DIR/lemonade-server.log" >&2
   fi
 fi
 
@@ -241,7 +256,7 @@ select_starter_model() {
   if [[ -z "$catalog" ]]; then
     if ! lemonade list >/dev/null 2>&1; then
       echo "ERROR: Could not query the Lemonade catalog." >&2
-      echo "       Is lemonade-server running? (lemonade-server serve --host 127.0.0.1 --port 8000)" >&2
+      echo "       Is the Lemonade server running? (systemctl --user start lemond)" >&2
     else
       echo "ERROR: No llamacpp model in the Lemonade catalog fits the memory budget (${budget_gb} GB)." >&2
     fi
@@ -312,7 +327,7 @@ fi
 if curl -sf "${ENDPOINT}/models" >/dev/null 2>&1; then
   echo "OK: Local endpoint responding at ${ENDPOINT}/models"
 else
-  echo "NOTE: Start the server first (e.g., lemonade-server serve --host ${HOST} --port ${PORT})"
+  echo "NOTE: Start the server first (e.g., systemctl --user start lemond, or: lemond)"
 fi
 
 echo "Stage 0 complete."

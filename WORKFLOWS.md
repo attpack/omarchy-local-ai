@@ -26,18 +26,20 @@ installer covers it:
 2. Installs repo to `~/.local/share/omarchy-local-ai/`, helpers to `~/.local/bin/`.
 3. Stage 0: checkpoint → GPU/APU detection → catalog model pick → `lemonade pull` + alias → `state.env` + `environment.d/ai.conf`.
 4. **Lemonade server** — on a fresh install nothing is running it yet, so
-   Stage 0 **starts it automatically in the background** on loopback
-   (`lemonade-server serve --host 127.0.0.1 --port 8000`, log in
-   `~/.local/state/omarchy-local-ai/lemonade-server.log`). `deploy-final.sh`
-   later replaces this with the `omarchy-llm.service` systemd user unit so it
-   survives reboots.
+   Stage 0 **starts it automatically**: it prefers the systemd user unit
+   shipped by the package (`systemctl --user enable --now lemond`, which also
+   makes it survive reboots) and falls back to a background `lemond`
+   process (log: `~/.local/state/omarchy-local-ai/lemonade-server.log`).
+   The port is whatever `lemonade config` says (package default **13305** —
+   not a fixed 8000); the real endpoint is recorded as `ENDPOINT=` in
+   `state.env`.
 5. **Point Pi at the local model** (Pi does not read the `ai.conf` env vars;
    custom endpoints live in `~/.pi/agent/models.json`):
    ```json
    {
      "providers": {
        "lemonade": {
-         "baseUrl": "http://127.0.0.1:8000/v1",
+         "baseUrl": "http://127.0.0.1:13305/v1",
          "api": "openai-completions",
          "apiKey": "lemonade",
          "models": [ { "id": "omarchy-coding" } ]
