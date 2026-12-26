@@ -75,12 +75,39 @@ detect_memory() {
     fi
   fi
 
-  for f in /sys/class/drm/card*/device/mem_info_vram_total; do
-    [[ -r "$f" ]] || continue
-    local mb=$(( $(cat "$f") / 1024 / 1024 ))
+  # Per-card dedicated VRAM, trying the sysfs layouts of each driver:
+  #  - amdgpu:            device/mem_info_vram_total
+  #  - i915 (Arc dGPU):   device/mem_info_vram_total or device/lmem_total_bytes
+  #  - xe (Arc B-series): device/tile*/physical_vram_size_bytes,
+  #                       device/tile*/memory/physical_vram_size_bytes,
+  #                       device/tile*/vram0/total_bytes
+  local dev_f mb cand tile_f
+  for dev_f in /sys/class/drm/card*/device; do
+    [[ -d "$dev_f" ]] || continue
+    mb=0
+    for cand in \
+      "$dev_f/mem_info_vram_total" \
+      "$dev_f/lmem_total_bytes"; do
+      if [[ -r "$cand" ]]; then
+        mb=$(( $(cat "$cand") / 1024 / 1024 ))
+        (( mb > 0 )) && break
+      fi
+    done
+    if (( mb == 0 )); then
+      for tile_f in "$dev_f"/tile*/physical_vram_size_bytes \
+                    "$dev_f"/tile*/memory/physical_vram_size_bytes \
+                    "$dev_f"/tile*/vram0/total_bytes; do
+        if [[ -r "$tile_f" ]]; then
+          mb=$(( $(cat "$tile_f") / 1024 / 1024 ))
+          (( mb > 0 )) && break
+        fi
+      done
+    fi
+    # Only treat as discrete if plausibly dedicated (>= 8 GB); iGPUs report
+    # tiny vis_vram apertures or nothing.
     if (( mb >= 8192 && mb > dgpu_mb )); then
       dgpu_mb=$mb
-      mode="discrete-amd"
+      mode="discrete" # vendor-agnostic; nvidia handled above
     fi
   done
 
@@ -145,9 +172,20 @@ fi
 # runs the real fitness checks and may swap the model (capped at 1 swap).
 # Override with: STARTER_MODEL=<name> ./stage0-bootstrap.sh
 select_starter_model() {
-  local avail_gb budget_gb
+  local total_gb avail_gb budget_gb cap_gb
+  total_gb=$(( $(awk '/MemTotal/ {print $2}' /proc/meminfo) / 1024 / 1024 ))
   avail_gb=$(( $(awk '/MemAvailable/ {print $2}' /proc/meminfo) / 1024 / 1024 ))
+  # Budget: dedicated AI memory + half of *available* (not total) system RAM,
+  # since hybrid offload into system RAM is expected below ~16 GB.
   budget_gb=$(( USABLE_GB + avail_gb / 2 ))
+  # On APUs the GTT is carved out of system RAM, so usable+RAM would
+  # double-count physical memory; cap the budget at what actually exists.
+  if [[ "$GPU_MODE" == "apu-unified" ]]; then
+    cap_gb=$(( total_gb * 95 / 100 ))
+  else
+    cap_gb=$(( USABLE_GB + total_gb ))
+  fi
+  (( budget_gb > cap_gb )) && budget_gb=$cap_gb
 
   local catalog
   catalog="$(lemonade list 2>/dev/null | awk -v budget="$budget_gb" '
