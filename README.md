@@ -27,13 +27,14 @@ see [WORKFLOWS.md](WORKFLOWS.md).
 ## Run Order
 1. `chmod +x stage0-bootstrap.sh check-deploy.sh rollback-last.sh` (only needed for a manual clone; `install.sh` handles this)
 2. `./stage0-bootstrap.sh` — creates a Stage 0 checkpoint, detects discrete VRAM vs. APU GTT vs. Intel Arc (8 GB minimum; smaller tiers use hybrid offload into system RAM), queries the live Lemonade catalog for the best-fitting starter model, pulls/aliases it, and writes `state.env` + `environment.d/ai.conf`. Safe to re-run: Stage 1 progress is preserved.
-3. Start Lemonade on loopback (`lemonade-server serve --host 127.0.0.1 --port 8000`) if not already running.
-4. Launch Stage 1 with your harness — Pi (Omarchy's default) or Hermes. Stage 0 prints the exact command, e.g.:
+3. Install Lemonade if missing — on a fresh Omarchy the installer offers to do this for you (`sudo pacman -S --needed lemonade-server`), then start it on loopback: `lemonade-server serve --host 127.0.0.1 --port 8000 &`
+4. Point your harness at the local model. Pi (Omarchy's default) needs the endpoint registered in `~/.pi/agent/models.json` — see [WORKFLOWS.md](WORKFLOWS.md) Scenario 1 for the snippet. Hermes reads the local endpoint from `environment.d/ai.conf`.
+5. Run Stage 1 — Stage 0 prints the exact command, e.g.:
    `pi "$(cat ~/.local/state/omarchy-local-ai/stage1-architect-prompt.md)"`
-5. If Stage 1 recommends a swap (capped at 1 swap, preserved across re-runs), approve it, restart Lemonade, and re-run the prompt once.
-6. Lint the generated script: `check-deploy`
-7. Review `~/.local/state/omarchy-local-ai/deploy-final.sh`, then run it.
-8. Revert user configs anytime with `rollback-last` (or `omarchy-snapshot restore <id>` for root).
+6. If Stage 1 recommends a swap (capped at 1 swap, preserved across re-runs), approve it, restart Lemonade, and re-run the prompt once.
+7. Lint the generated script: `check-deploy`
+8. Review `~/.local/state/omarchy-local-ai/deploy-final.sh`, then run it.
+9. Revert user configs anytime with `rollback-last` (or `omarchy-snapshot restore <id>` for root).
 
 ## Directory Layout
 - Repo/source: `~/.local/share/omarchy-local-ai/` (installed by `install.sh`)

@@ -163,7 +163,9 @@ if (( USABLE_GB < MIN_MEM_GB )); then
 fi
 
 if ! command -v lemonade >/dev/null 2>&1 && ! command -v lemonade-server >/dev/null 2>&1; then
-  echo "ERROR: Lemonade CLI/server not found in PATH. Install Lemonade from its official repo and re-run." >&2
+  echo "ERROR: Lemonade CLI/server not found in PATH." >&2
+  echo "       Install it with: sudo pacman -S --needed lemonade-server" >&2
+  echo "       (or see https://github.com/lemonade-sdk/lemonade)" >&2
   exit 1
 fi
 
@@ -271,6 +273,9 @@ fi
 if command -v pi >/dev/null 2>&1; then
   echo "Next: launch Pi and run the Stage 1 prompt:"
   echo "  pi \"\$(cat $PROMPT_DST)\""
+  echo "If Pi does not know your local model yet, register the Lemonade"
+  echo "endpoint in ~/.pi/agent/models.json first (see WORKFLOWS.md in"
+  echo "$SCRIPT_DIR)."
 elif command -v hermes >/dev/null 2>&1; then
   echo "NOTE: Hermes Agent found. Launch it and pass: $PROMPT_DST"
 else

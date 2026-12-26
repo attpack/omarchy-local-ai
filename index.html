@@ -85,17 +85,16 @@
 
   <h2>What it does</h2>
   <ol>
-    <li>Downloads this repo to <code>~/.local/share/omarchy-local-ai/</code></li>
+    <li>Downloads this repo to <code>~/.local/share/omarchy-local-ai/</code> and installs <code>check-deploy</code> + <code>rollback-last</code> helpers into <code>~/.local/bin</code></li>
+    <li>Offers to install <code>lemonade-server</code> if it is missing</li>
     <li>Creates a rollback checkpoint (<code>omarchy-snapshot</code> + local file backups)</li>
-    <li>Detects GPU memory (discrete VRAM or APU unified), queries the Lemonade catalog for the best-fitting starter model, and pulls it</li>
-    <li>Pulls and aliases the starter model via Lemonade</li>
+    <li>Detects GPU memory (NVIDIA/AMD/Intel, discrete VRAM or APU unified), queries the Lemonade catalog for the best-fitting starter model, and pulls/aliases it</li>
     <li>Writes state and backups to <code>~/.local/state/omarchy-local-ai/</code> (safe from reinstalls)</li>
-    <li>Installs <code>check-deploy</code> and <code>rollback-last</code> helpers into <code>~/.local/bin</code></li>
   </ol>
 
   <h2>How it works (two stages)</h2>
   <ol>
-    <li><strong>Stage 0</strong> — the install command above. Checks for system updates (offers to run <code>omarchy update</code>), creates a rollback checkpoint, detects your GPU (NVIDIA/AMD/Intel/discrete/APU/mixed), queries the Lemonade catalog for the best-fitting model, and pulls it. Safe to re-run: upgrades preserve your progress.</li>
+    <li><strong>Stage 0</strong> — the install command above. Checks for pending system updates (offers to run <code>omarchy update</code>), offers to install <code>lemonade-server</code> if missing, creates a rollback checkpoint, detects your GPU (NVIDIA/AMD/Intel/discrete/APU/mixed), queries the Lemonade catalog for the best-fitting model, and pulls it. Safe to re-run: upgrades preserve your progress.</li>
     <li><strong>Stage 1</strong> — start Lemonade on loopback, then run <code>~/.local/state/omarchy-local-ai/stage1-architect-prompt.md</code> with your agent — <a href="https://github.com/earendil-works/pi">Pi</a> (Omarchy's default) or Hermes. It audits the machine and writes a reviewable <code>deploy-final.sh</code> (never runs anything itself).</li>
     <li><strong>Review &amp; deploy</strong> — lint with <code>check-deploy</code>, read <code>deploy-final.sh</code>, then run it yourself.</li>
     <li><strong>Rollback</strong> — <code>rollback-last</code> restores user configs anytime; <code>omarchy-snapshot restore &lt;id&gt;</code> for full OS rollback.</li>
@@ -105,7 +104,7 @@
   <ol>
     <li>Omarchy Linux (or Arch with the same tools)</li>
     <li>8 GB+ of usable AI memory (discrete VRAM or APU GTT; smaller tiers use hybrid offload into system RAM)</li>
-    <li><a href="https://github.com/lemonade-sdk/lemonade">Lemonade</a> server installed (<code>pacman -S lemonade-server</code>)</li>
+    <li><a href="https://github.com/lemonade-sdk/lemonade">Lemonade</a> — the installer offers to install <code>lemonade-server</code> if it is missing</li>
     <li><a href="https://github.com/earendil-works/pi">Pi</a> (Omarchy's default) or <a href="https://github.com/NousResearch/Hermes-Agent">Hermes</a> for Stage 1 (optional at install time)</li>
   </ol>
 

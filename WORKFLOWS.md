@@ -15,16 +15,44 @@ preserves Stage 1 progress across re-runs, and never touches your backups in
 
 ## Scenario 1: Fresh Omarchy, system up to date
 
-The happy path.
+The happy path. Note what the fresh machine is *missing* and how the
+installer covers it:
 
+0. **Lemonade missing** (it is not part of base Omarchy): the installer
+   detects this and asks *"Install lemonade-server now (sudo pacman -S)?
+   [Y/n]"*. Declining stops the install with the exact command to run.
+   (Pi, Omarchy's default harness, **is** already present.)
 1. Pre-flight: "System packages are up to date."
 2. Installs repo to `~/.local/share/omarchy-local-ai/`, helpers to `~/.local/bin/`.
 3. Stage 0: checkpoint → GPU/APU detection → catalog model pick → `lemonade pull` + alias → `state.env` + `environment.d/ai.conf`.
-4. Stage 0 prints the Stage 1 command for whichever harness is installed (Pi preferred, Hermes fallback).
-5. You run Stage 1 (Hermes/Pi audits the machine, writes `deploy-final.sh`).
-6. Lint with `check-deploy`, review, run `deploy-final.sh` yourself.
+4. **Start the Lemonade server** (nothing autostarts it until
+   `deploy-final.sh` creates the systemd unit):
+   `lemonade-server serve --host 127.0.0.1 --port 8000 &`
+5. **Point Pi at the local model** (Pi does not read the `ai.conf` env vars;
+   custom endpoints live in `~/.pi/agent/models.json`):
+   ```json
+   {
+     "providers": {
+       "lemonade": {
+         "baseUrl": "http://127.0.0.1:8000/v1",
+         "api": "openai-completions",
+         "apiKey": "lemonade",
+         "models": [ { "id": "omarchy-coding" } ]
+       }
+     }
+   }
+   ```
+   (Use the model name Stage 0 selected — it is in `state.env` as
+   `ACTIVE_MODEL`, aliased to `omarchy-coding`.)
+6. Run Stage 1: `pi "$(cat ~/.local/state/omarchy-local-ai/stage1-architect-prompt.md)"`
+   It audits the machine and writes `deploy-final.sh` (never runs anything itself).
+7. Lint with `check-deploy`, review, run `deploy-final.sh` yourself.
+   `deploy-final.sh` creates the `omarchy-llm.service` systemd user unit so
+   the server survives reboots from then on.
 
-No prompts unless something needs a decision.
+No other prompts unless something needs a decision. Note: `environment.d/ai.conf`
+only applies to apps after your next login/reboot; it is for *other* tools —
+Pi uses `models.json`.
 
 ## Scenario 2: Fresh Omarchy with pending kernel updates (interactive)
 
@@ -78,12 +106,14 @@ Re-running the one-liner after we've pushed changes to the repo:
 ## Scenario 6: Existing AI, no harness yet
 
 Machine already has Stage 0 done (state dir exists) but neither Pi nor Hermes
-is installed:
+is installed. (Uncommon on Omarchy — Pi ships with it — but possible on a
+minimal install or a different distro.)
 
 1. Re-run the one-liner (Scenario 5) — state is preserved/refreshed.
 2. Stage 0 ends with: *"Neither Pi nor Hermes Agent found in PATH. Install
    one of them (Pi is Omarchy's default harness), then run Stage 1."*
-3. Install Pi (or Hermes), then run the Stage 1 prompt it prints:
+3. Install Pi (or Hermes), register the Lemonade endpoint for it (Scenario 1,
+   step 5 for Pi), then run the Stage 1 prompt it prints:
    `pi "$(cat ~/.local/state/omarchy-local-ai/stage1-architect-prompt.md)"`
 
 ## Scenario 7: Model swap after Stage 1

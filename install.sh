@@ -120,6 +120,30 @@ preflight_updates() {
 
 preflight_updates
 
+# Lemonade is required for Stage 0. Offer to install it on a fresh system
+# (same ask-then-act pattern as the update check).
+if ! command -v lemonade >/dev/null 2>&1 && ! command -v lemonade-server >/dev/null 2>&1; then
+  echo ""
+  echo "Lemonade (the local model server) is not installed."
+  if has_tty; then
+    ask_yes_no "    Install lemonade-server now (sudo pacman -S)? [Y/n] " y
+    if (( REPLY_YES )); then
+      sudo pacman -S --needed lemonade-server </dev/tty || {
+        echo "ERROR: could not install lemonade-server." >&2
+        exit 1
+      }
+    else
+      echo "ERROR: Lemonade is required for Stage 0. Install it, then re-run:" >&2
+      echo "       sudo pacman -S --needed lemonade-server" >&2
+      exit 1
+    fi
+  else
+    echo "ERROR: Lemonade is required for Stage 0. Install it, then re-run:" >&2
+    echo "       sudo pacman -S --needed lemonade-server" >&2
+    exit 1
+  fi
+fi
+
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
