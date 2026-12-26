@@ -10,10 +10,10 @@ Audit the live machine, verify whether the active local AI model is the best fit
 ### Memory Fit Rule (applies to the active model)
 - The model's file size must fit **dedicated** AI memory with at least ~25% (minimum 4 GB) reserved for the KV cache, compute buffers, and the agent's fixed prompt budget (system prompt + skills + tool schemas). Hermes in particular defaults to a very large context window and needs real cache headroom to run well.
 - If the active model violates this (e.g. a 23 GB model on a 16 GB card), treat it as a fitness failure and consider the swap (within the 1-swap cap) in favour of a model that fits with headroom. Hybrid offload into system RAM is a fallback of last resort, not a default.
-- When writing `deploy-final.sh`, set `--ctx-size` from the tier guidance below so weights + cache together stay inside dedicated memory.
+- When writing `deploy-final.sh`, start from `CTX_SIZE` in `state.env` for `--ctx-size` and adjust only if the fitness checks show weights + cache together exceed dedicated memory.
 
 ### Step 1: Read State & Audit Hardware
-1. Read `~/.local/state/omarchy-local-ai/state.env` (`STAGE1_SWAPS`, `MAX_SWAPS`, `GPU_MODE`, `USABLE_GB`, `TIER`, `ACTIVE_MODEL`).
+1. Read `~/.local/state/omarchy-local-ai/state.env` (`STAGE1_SWAPS`, `MAX_SWAPS`, `GPU_MODE`, `USABLE_GB`, `TIER`, `ACTIVE_MODEL`, `CTX_SIZE`, `HARNESS`, `HARNESS_MIN_CTX`). `CTX_SIZE` is the recommended context window (already raised to cover the harness's fixed prompt budget when Hermes is the harness); `HARNESS` names the configured default agent (pi/hermes/none).
 2. Run read-only probes:
    - `lspci | grep -iE 'vga|3d|display'`
    - `vulkaninfo --summary` (if present)

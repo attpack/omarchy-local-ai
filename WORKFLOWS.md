@@ -13,6 +13,25 @@ preserves Stage 1 progress across re-runs, and never touches your backups in
 
 ---
 
+## What success looks like on a fresh system
+
+After one run of the installer, a fresh Omarchy machine should have:
+
+1. **Restore point #1** — a checkpoint before any changes (file backups always;
+   `omarchy-snapshot` offered — it needs sudo, so it's an interactive ask).
+2. **A GPU-compatible model** — picked from the live Lemonade catalog to fit
+   dedicated memory with a cache reserve, pulled and aliased (`omarchy-coding`).
+3. **A correctly sized cache** — `CTX_SIZE` in `state.env`, raised to cover the
+   harness's fixed prompt budget (measured via `hermes prompt-size` when Hermes
+   is present).
+4. **A default harness** — Pi (preferred) or Hermes configured to use the local
+   model by default (Pi: `models.json` + `settings.json`; Hermes: `config.yaml`).
+5. **Restore point #2** — a checkpoint of the known-good configured state.
+
+Then Stage 1 (the agent audit) and `deploy-final.sh` remain optional refinements.
+
+---
+
 ## Scenario 1: Fresh Omarchy, system up to date
 
 The happy path. Note what the fresh machine is *missing* and how the
@@ -33,8 +52,12 @@ installer covers it:
    The port is whatever `lemonade config` says (package default **13305** —
    not a fixed 8000); the real endpoint is recorded as `ENDPOINT=` in
    `state.env`.
-5. **Point Pi at the local model** (Pi does not read the `ai.conf` env vars;
-   custom endpoints live in `~/.pi/agent/models.json`):
+5. **Default harness is configured automatically** by Stage 0: for Pi it merges
+   a Lemonade provider into `~/.pi/agent/models.json` (endpoint + alias model +
+   `contextWindow` from `state.env`) and sets `defaultProvider`/`defaultModel`
+   in `settings.json`. For Hermes it updates `~/.hermes/config.yaml`. Configs
+   are backed up before editing, and Pi/Hermes configs are included in every
+   checkpoint. (Manual override: the Pi snippet below.)
    ```json
    {
      "providers": {

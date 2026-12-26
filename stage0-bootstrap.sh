@@ -29,6 +29,9 @@ checkpoint() {
     "$HOME/.continue/config.yaml" \
     "$HOME/.continue/config.json" \
     "$HOME/.hermes/MEMORY.md" \
+    "$HOME/.hermes/config.yaml" \
+    "$HOME/.pi/agent/settings.json" \
+    "$HOME/.pi/agent/models.json" \
     "$STATE_FILE"; do
     if [[ -e "$target" ]]; then
       local rel="${target#$HOME/}"
@@ -296,6 +299,117 @@ if command -v lemonade >/dev/null 2>&1; then
   lemonade alias add "$ALIAS_NAME" "$STARTER_MODEL" 2>/dev/null || true
 fi
 
+# --- Cache sizing based on harness needs ------------------------------------
+# Each tier gets a recommended context window. Hermes additionally carries a
+# fixed prompt budget (system prompt + skills index + tool schemas) that must
+# fit inside the context window, so measure it and use it as a floor.
+case "$TIER" in
+  tier-a-8gb)   CTX_SIZE=16384 ;;
+  tier-b-mid)   CTX_SIZE=32768 ;;
+  tier-c-large) CTX_SIZE=65536 ;;
+esac
+
+HARNESS="none"
+HARNESS_MIN_CTX=0
+if command -v hermes >/dev/null 2>&1; then
+  hermes_chars="$(hermes prompt-size --json 2>/dev/null | python3 -c '
+import json, sys
+try:
+    d = json.load(sys.stdin)
+except Exception:
+    sys.exit(0)
+total = sum(d.get(k, {}).get("chars", 0)
+            for k in ("system_prompt", "skills_index", "memory", "user_profile"))
+total += d.get("tools", {}).get("json_bytes", 0)
+print(total)' 2>/dev/null || echo 0)"
+  if [[ "$hermes_chars" =~ ^[0-9]+$ ]] && (( hermes_chars > 0 )); then
+    # ~3 chars/token is conservative; add 8k working headroom, round to 4k.
+    HARNESS_MIN_CTX=$(( ( hermes_chars / 3 + 8192 + 4095 ) / 4096 * 4096 ))
+    if (( HARNESS_MIN_CTX > CTX_SIZE )); then
+      echo "-> Hermes fixed prompt budget needs ~${HARNESS_MIN_CTX} ctx; raising recommendation."
+      CTX_SIZE=$HARNESS_MIN_CTX
+    fi
+  fi
+fi
+
+# --- Set the default harness (Pi preferred, Hermes fallback) ----------------
+configure_harness() {
+  # Back up harness configs right before touching them.
+  local bdir="$STATE_DIR/backups/$(date +%Y%m%d-%H%M%S)-harness-preconfig"
+  mkdir -p "$bdir"
+  local f rel
+  for f in "$HOME/.pi/agent/settings.json" "$HOME/.pi/agent/models.json" "$HOME/.hermes/config.yaml"; do
+    if [[ -e "$f" ]]; then
+      rel="${f#$HOME/}"
+      mkdir -p "$bdir/$(dirname "$rel")"
+      cp -a "$f" "$bdir/$rel"
+    fi
+  done
+
+  if command -v pi >/dev/null 2>&1; then
+    HARNESS="pi"
+    if python3 - "$ENDPOINT" "$ALIAS_NAME" "$CTX_SIZE" <<'PYEOF'
+import json, os, sys
+endpoint, alias, ctx = sys.argv[1], sys.argv[2], int(sys.argv[3])
+agent = os.path.expanduser("~/.pi/agent")
+os.makedirs(agent, exist_ok=True)
+
+# models.json: register the Lemonade provider (merge; keep other models)
+mp = os.path.join(agent, "models.json")
+data = {}
+if os.path.exists(mp):
+    try:
+        data = json.load(open(mp))
+    except Exception:
+        data = {}
+prov = data.setdefault("providers", {}).setdefault("lemonade", {})
+prov.setdefault("name", "Lemonade (local)")
+prov["baseUrl"] = endpoint
+prov.setdefault("api", "openai-completions")
+prov.setdefault("apiKey", "lemonade")
+models = prov.setdefault("models", [])
+models[:] = [m for m in models if m.get("id") != alias]
+models.append({"id": alias, "name": f"{alias} (local)", "contextWindow": ctx})
+json.dump(data, open(mp, "w"), indent=2)
+
+# settings.json: make the local model the Pi default
+sp = os.path.join(agent, "settings.json")
+s = {}
+if os.path.exists(sp):
+    try:
+        s = json.load(open(sp))
+    except Exception:
+        s = {}
+s["defaultProvider"] = "lemonade"
+s["defaultModel"] = alias
+json.dump(s, open(sp, "w"), indent=2)
+print(f"  Pi: defaultProvider=lemonade, defaultModel={alias}, contextWindow={ctx}")
+PYEOF
+    then
+      echo "-> Pi configured as default harness for the local model."
+    else
+      echo "WARN: could not configure Pi automatically; see WORKFLOWS.md." >&2
+    fi
+  elif command -v hermes >/dev/null 2>&1; then
+    HARNESS="hermes"
+    local cfg="$HOME/.hermes/config.yaml"
+    if [[ -f "$cfg" ]]; then
+      sed -i "/^model:/,/^[^[:space:]]/ s/^\([[:space:]]*default:\).*/\1 ${ALIAS_NAME}/" "$cfg"
+      sed -i "/^model:/,/^[^[:space:]]/ s/^\([[:space:]]*provider:\).*/\1 lemonade/" "$cfg"
+      sed -i "s/^\([[:space:]]*context_length:\).*/\1 ${CTX_SIZE}/" "$cfg"
+      echo "-> Hermes config.yaml updated (backup: $bdir). Verify with: hermes status"
+    else
+      echo "NOTE: Hermes installed but no config.yaml found."
+      echo "      Run 'hermes model' and select provider=lemonade, model=${ALIAS_NAME}."
+    fi
+  else
+    echo "NOTE: Neither Pi nor Hermes found. Install one (Pi ships with Omarchy)," >&2
+    echo "      then re-run this installer to set it as the default harness."
+  fi
+}
+
+configure_harness
+
 cat > "$STATE_FILE" <<EOF
 STAGE1_SWAPS=$PRESERVED_SWAPS
 MAX_SWAPS=1
@@ -303,6 +417,9 @@ GPU_MODE=$GPU_MODE
 USABLE_GB=$USABLE_GB
 TIER=$TIER
 ACTIVE_MODEL=$STARTER_MODEL
+CTX_SIZE=$CTX_SIZE
+HARNESS=$HARNESS
+HARNESS_MIN_CTX=$HARNESS_MIN_CTX
 ENDPOINT=$ENDPOINT
 ALIAS_NAME=$ALIAS_NAME
 EOF
@@ -318,20 +435,21 @@ if [[ -f "$SCRIPT_DIR/stage1-architect-prompt.md" ]]; then
   cp -a "$SCRIPT_DIR/stage1-architect-prompt.md" "$PROMPT_DST"
 fi
 
+# Second restore point: the system is now in a known-good configured state
+# (model pulled, cache sized, harness default set). Roll back to here anytime.
+checkpoint "stage0-complete"
+
 # Stage 1 is harness-agnostic: the prompt is plain Markdown that any coding
-# agent can run. Prefer Pi (Omarchy's default harness), fall back to Hermes.
-if command -v pi >/dev/null 2>&1; then
+# agent can run. The default harness was configured above.
+if [[ "$HARNESS" == "pi" ]]; then
   echo "Next: launch Pi and run the Stage 1 prompt:"
   echo "  pi \"\$(cat $PROMPT_DST)\""
-  echo "If Pi does not know your local model yet, register the Lemonade"
-  echo "endpoint in ~/.pi/agent/models.json first (see WORKFLOWS.md in"
-  echo "$SCRIPT_DIR)."
-elif command -v hermes >/dev/null 2>&1; then
-  echo "NOTE: Hermes Agent found. Launch it and pass: $PROMPT_DST"
+elif [[ "$HARNESS" == "hermes" ]]; then
+  echo "Next: launch Hermes and pass: $PROMPT_DST"
 else
-  echo "NOTE: Neither Pi nor Hermes Agent found in PATH."
-  echo "Install one of them (Pi is Omarchy's default harness), then run Stage 1."
-  echo "Stage 1 prompt: $PROMPT_DST"
+  echo "NOTE: No harness configured yet. Install Pi (ships with Omarchy) or" >&2
+  echo "Hermes, then re-run this installer, and run the Stage 1 prompt:"
+  echo "  $PROMPT_DST"
 fi
 
 if curl -sf "${ENDPOINT}/models" >/dev/null 2>&1; then
