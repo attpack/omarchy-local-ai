@@ -56,4 +56,12 @@ cd "$INSTALL_DIR"
 echo ""
 echo "=== Install complete ==="
 echo "Helper commands available: check-deploy, rollback-last"
+case ":${PATH}:" in
+  *":${BIN_DIR}:"*) ;;
+  *)
+    echo "NOTE: ${BIN_DIR} is not on your PATH yet."
+    echo "      Add this to your shell profile (e.g. ~/.bashrc) and restart your shell:"
+    echo "        export PATH=\"\${HOME}/.local/bin:\${PATH}\""
+    ;;
+esac
 echo "Next steps are in: ${INSTALL_DIR}/README.md"
