@@ -25,9 +25,12 @@ installer covers it:
 1. Pre-flight: "System packages are up to date."
 2. Installs repo to `~/.local/share/omarchy-local-ai/`, helpers to `~/.local/bin/`.
 3. Stage 0: checkpoint → GPU/APU detection → catalog model pick → `lemonade pull` + alias → `state.env` + `environment.d/ai.conf`.
-4. **Start the Lemonade server** (nothing autostarts it until
-   `deploy-final.sh` creates the systemd unit):
-   `lemonade-server serve --host 127.0.0.1 --port 8000 &`
+4. **Lemonade server** — on a fresh install nothing is running it yet, so
+   Stage 0 **starts it automatically in the background** on loopback
+   (`lemonade-server serve --host 127.0.0.1 --port 8000`, log in
+   `~/.local/state/omarchy-local-ai/lemonade-server.log`). `deploy-final.sh`
+   later replaces this with the `omarchy-llm.service` systemd user unit so it
+   survives reboots.
 5. **Point Pi at the local model** (Pi does not read the `ai.conf` env vars;
    custom endpoints live in `~/.pi/agent/models.json`):
    ```json

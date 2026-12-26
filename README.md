@@ -27,7 +27,7 @@ see [WORKFLOWS.md](WORKFLOWS.md).
 ## Run Order
 1. `chmod +x stage0-bootstrap.sh check-deploy.sh rollback-last.sh` (only needed for a manual clone; `install.sh` handles this)
 2. `./stage0-bootstrap.sh` — creates a Stage 0 checkpoint, detects discrete VRAM vs. APU GTT vs. Intel Arc (8 GB minimum; smaller tiers use hybrid offload into system RAM), queries the live Lemonade catalog for the best-fitting starter model, pulls/aliases it, and writes `state.env` + `environment.d/ai.conf`. Safe to re-run: Stage 1 progress is preserved.
-3. Install Lemonade if missing — on a fresh Omarchy the installer offers to do this for you (`sudo pacman -S --needed lemonade-server`), then start it on loopback: `lemonade-server serve --host 127.0.0.1 --port 8000 &`
+3. Lemonade: if missing, the installer offers to install it (`sudo pacman -S --needed lemonade-server`). Stage 0 then **starts the server automatically** in the background if it is not already running (`deploy-final.sh` later makes it a systemd unit).
 4. Point your harness at the local model. Pi (Omarchy's default) needs the endpoint registered in `~/.pi/agent/models.json` — see [WORKFLOWS.md](WORKFLOWS.md) Scenario 1 for the snippet. Hermes reads the local endpoint from `environment.d/ai.conf`.
 5. Run Stage 1 — Stage 0 prints the exact command, e.g.:
    `pi "$(cat ~/.local/state/omarchy-local-ai/stage1-architect-prompt.md)"`

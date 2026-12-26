@@ -169,6 +169,31 @@ if ! command -v lemonade >/dev/null 2>&1 && ! command -v lemonade-server >/dev/n
   exit 1
 fi
 
+# The catalog query (and model pull) talk to the Lemonade server, which is
+# not running on a fresh install. Start it in the background if needed; a
+# proper systemd user unit is created later by deploy-final.sh.
+if ! curl -sf "${ENDPOINT}/models" >/dev/null 2>&1; then
+  if command -v lemonade-server >/dev/null 2>&1; then
+    echo "-> Lemonade server not running; starting it on ${ENDPOINT} (background)..."
+    nohup lemonade-server serve --host "$HOST" --port "$PORT" \
+      >"$STATE_DIR/lemonade-server.log" 2>&1 &
+    disown 2>/dev/null || true
+    local_ready=0
+    for _ in $(seq 1 30); do
+      if curl -sf "${ENDPOINT}/models" >/dev/null 2>&1; then
+        local_ready=1
+        break
+      fi
+      sleep 1
+    done
+    if (( local_ready )); then
+      echo "-> Lemonade server is up."
+    else
+      echo "WARN: server did not respond within 30s; see $STATE_DIR/lemonade-server.log" >&2
+    fi
+  fi
+fi
+
 if (( USABLE_GB >= 24 )); then
   TIER="tier-c-large"
 elif (( USABLE_GB >= 16 )); then
