@@ -217,7 +217,6 @@ cd "$INSTALL_DIR"
 
 echo ""
 echo "=== Install complete ==="
-echo "Helper commands available: check-deploy, rollback-last"
 case ":${PATH}:" in
   *":${BIN_DIR}:"*) ;;
   *)
@@ -226,4 +225,40 @@ case ":${PATH}:" in
     echo "        export PATH=\"\${HOME}/.local/bin:\${PATH}\""
     ;;
 esac
-echo "Next steps are in: ${INSTALL_DIR}/README.md"
+
+# Print the exact next step so nobody has to dig through docs. Stage 0 ran
+# above; Stage 1 is the local AI auditing the machine and writing a reviewable
+# deploy-final.sh (it never runs anything itself; it may swap the starter
+# model once).
+STATE_ENV="${HOME}/.local/state/${REPO_NAME}/state.env"
+PROMPT_FILE="${HOME}/.local/state/${REPO_NAME}/stage1-architect-prompt.md"
+HARNESS_VAL="$(sed -n 's/^HARNESS=//p' "$STATE_ENV" 2>/dev/null | head -1)"
+echo ""
+case "$HARNESS_VAL" in
+  pi)
+    echo "NEXT STEP — run Stage 1 (the local AI audits this machine and writes"
+    echo "a reviewable deploy-final.sh; it never runs anything itself):"
+    echo ""
+    echo "  pi \"\$(cat ${PROMPT_FILE})\""
+    echo ""
+    echo "If Stage 1 recommends a model swap (capped at 1), approve it, restart"
+    echo "Lemonade (systemctl --user restart lemond), then run that command once more."
+    ;;
+  hermes)
+    echo "NEXT STEP — launch Hermes and pass it the Stage 1 prompt:"
+    echo ""
+    echo "  ${PROMPT_FILE}"
+    echo ""
+    echo "If Stage 1 recommends a model swap (capped at 1), approve it, restart"
+    echo "Lemonade (systemctl --user restart lemond), then pass the prompt again."
+    ;;
+  *)
+    echo "NEXT STEP — no harness was found. Install Pi (ships with Omarchy) or"
+    echo "Hermes, re-run this installer, then run the Stage 1 prompt:"
+    echo ""
+    echo "  ${PROMPT_FILE}"
+    ;;
+esac
+echo ""
+echo "Helpers: check-deploy, rollback-last, clean-models"
+echo "Docs:    ${INSTALL_DIR}/README.md"

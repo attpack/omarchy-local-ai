@@ -24,7 +24,33 @@ Download page with instructions: https://attpack.github.io/omarchy-local-ai/
 Scenario-by-scenario behaviour (fresh install, upgrades, no harness, rollback):
 see [WORKFLOWS.md](WORKFLOWS.md).
 
-## Run Order
+## After installing — what to do next
+
+The one-liner above installs the repo **and runs Stage 0 for you** (GPU
+detection, model pick + download, harness configuration, two restore points).
+When it finishes it prints the exact next command. In short:
+
+1. **Run Stage 1** — the local AI audits the machine and writes a reviewable
+   `deploy-final.sh` (it never runs anything itself):
+
+   ```bash
+   pi "$(cat ~/.local/state/omarchy-local-ai/stage1-architect-prompt.md)"
+   ```
+
+   Using Hermes instead of Pi? Launch Hermes and pass that file.
+
+2. If Stage 1 recommends a model swap (capped at 1), approve it, restart
+   Lemonade (`systemctl --user restart lemond`), and run the prompt once more.
+3. Then: `check-deploy` to lint, read
+   `~/.local/state/omarchy-local-ai/deploy-final.sh`, and run it yourself.
+
+That's the whole path. `rollback-last` and `clean-models` are
+recovery/maintenance helpers — you don't need them on a successful install.
+
+## Full run order (reference / manual clone)
+
+If you installed with the curl one-liner above, steps 1–2 are already done —
+this list is the complete picture (and the path for a manual git clone).
 1. `chmod +x stage0-bootstrap.sh check-deploy.sh rollback-last.sh clean-models.sh` (only needed for a manual clone; `install.sh` handles this)
 2. `./stage0-bootstrap.sh` — the whole basic setup in one pass:
    1. **Restore point #1** (file backups always; `omarchy-snapshot` offered — needs sudo)

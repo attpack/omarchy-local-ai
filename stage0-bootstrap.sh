@@ -354,8 +354,23 @@ select_starter_model() {
   echo "      into system RAM — slower, and cache headroom is tight." >&2
 }
 
+# Preserve the active model across re-runs/upgrades: once a starter model is
+# installed (and Stage 1 may have settled on it), an installer re-run must not
+# silently swap it. Deliberate paths to a different model: STARTER_MODEL=
+# override, or Stage 1's fitness review (capped at 1 swap).
+PRESERVED_MODEL=""
+if [[ -f "$STATE_FILE" ]]; then
+  _old_model="$(grep -E '^ACTIVE_MODEL=' "$STATE_FILE" | cut -d= -f2 || true)"
+  if [[ -n "$_old_model" ]] && lemonade list 2>/dev/null | awk -v m="$_old_model" '$1 == m { found = 1 } END { exit found ? 0 : 1 }'; then
+    PRESERVED_MODEL="$_old_model"
+  fi
+fi
+
 if [[ -n "${STARTER_MODEL:-}" ]]; then
   echo "Using STARTER_MODEL override: ${STARTER_MODEL}"
+elif [[ -n "$PRESERVED_MODEL" ]]; then
+  STARTER_MODEL="$PRESERVED_MODEL"
+  echo "-> Preserving active model from previous install: ${STARTER_MODEL} (STARTER_MODEL=<name> to change)"
 else
   select_starter_model || exit 1
 fi
