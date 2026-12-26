@@ -143,13 +143,31 @@ Stage 1 may recommend at most **one** swap (capped by `MAX_SWAPS=1` in
 
 ---
 
+## Scenario 9: Cleaning up unused models
+
+After swapping models (or across upgrades), old downloads can pile up in the
+HuggingFace cache. `clean-models` removes downloaded models that are **not**
+the active model and **not** the target of any Lemonade alias:
+
+```bash
+clean-models --dry-run   # list candidates, delete nothing
+clean-models             # list, confirm, delete
+clean-models --yes       # non-interactive
+```
+
+Lemonade's CLI has no delete command; this removes the matching
+`~/.cache/huggingface/hub/models--*--<name>` directories, which is the safe
+equivalent. In-use models are never touched.
+
+---
+
 ## Quick reference
 
 | Concern | Location |
 |---|---|
 | Repo/source (refreshed on every run) | `~/.local/share/omarchy-local-ai/` |
 | State, backups, `state.env`, `install-info` | `~/.local/state/omarchy-local-ai/` |
-| Helper commands | `~/.local/bin/check-deploy`, `~/.local/bin/rollback-last` |
+| Helper commands | `~/.local/bin/check-deploy`, `~/.local/bin/rollback-last`, `~/.local/bin/clean-models` |
 | Env for all apps | `~/.config/environment.d/ai.conf` |
 | Skip update check | `SKIP_UPDATE_CHECK=1` |
 | Override catalog model pick | `STARTER_MODEL=<name>` |

@@ -25,7 +25,7 @@ Scenario-by-scenario behaviour (fresh install, upgrades, no harness, rollback):
 see [WORKFLOWS.md](WORKFLOWS.md).
 
 ## Run Order
-1. `chmod +x stage0-bootstrap.sh check-deploy.sh rollback-last.sh` (only needed for a manual clone; `install.sh` handles this)
+1. `chmod +x stage0-bootstrap.sh check-deploy.sh rollback-last.sh clean-models.sh` (only needed for a manual clone; `install.sh` handles this)
 2. `./stage0-bootstrap.sh` — creates a Stage 0 checkpoint, detects discrete VRAM vs. APU GTT vs. Intel Arc (8 GB minimum; smaller tiers use hybrid offload into system RAM), queries the live Lemonade catalog for the best-fitting starter model, pulls/aliases it, and writes `state.env` + `environment.d/ai.conf`. Safe to re-run: Stage 1 progress is preserved.
 3. Lemonade: if missing, the installer offers to install it (`sudo pacman -S --needed lemonade-server`). Stage 0 then **starts the server automatically** if it is not already running — preferring the package's systemd user unit (`lemond`), so it survives reboots. The endpoint port comes from `lemonade config` (default 13305) and is recorded in `state.env`.
 4. Point your harness at the local model. Pi (Omarchy's default) needs the endpoint registered in `~/.pi/agent/models.json` — see [WORKFLOWS.md](WORKFLOWS.md) Scenario 1 for the snippet. Hermes reads the local endpoint from `environment.d/ai.conf`.
@@ -35,6 +35,7 @@ see [WORKFLOWS.md](WORKFLOWS.md).
 7. Lint the generated script: `check-deploy`
 8. Review `~/.local/state/omarchy-local-ai/deploy-final.sh`, then run it.
 9. Revert user configs anytime with `rollback-last` (or `omarchy-snapshot restore <id>` for root).
+10. Clean up unused model downloads anytime with `clean-models` (`--dry-run` to preview).
 
 ## Directory Layout
 - Repo/source: `~/.local/share/omarchy-local-ai/` (installed by `install.sh`)

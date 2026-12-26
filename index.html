@@ -85,7 +85,7 @@
 
   <h2>What it does</h2>
   <ol>
-    <li>Downloads this repo to <code>~/.local/share/omarchy-local-ai/</code> and installs <code>check-deploy</code> + <code>rollback-last</code> helpers into <code>~/.local/bin</code></li>
+    <li>Downloads this repo to <code>~/.local/share/omarchy-local-ai/</code> and installs <code>check-deploy</code>, <code>rollback-last</code> and <code>clean-models</code> helpers into <code>~/.local/bin</code></li>
     <li>Offers to install <code>lemonade-server</code> if it is missing</li>
     <li>Creates a rollback checkpoint (<code>omarchy-snapshot</code> + local file backups)</li>
     <li>Detects GPU memory (NVIDIA/AMD/Intel, discrete VRAM or APU unified), queries the Lemonade catalog for the best-fitting starter model, and pulls/aliases it</li>
@@ -97,7 +97,7 @@
     <li><strong>Stage 0</strong> — the install command above. Checks for pending system updates (offers to run <code>omarchy update</code>), offers to install <code>lemonade-server</code> if missing, creates a rollback checkpoint, detects your GPU (NVIDIA/AMD/Intel/discrete/APU/mixed), queries the Lemonade catalog for the best-fitting model, and pulls it. Safe to re-run: upgrades preserve your progress.</li>
     <li><strong>Stage 1</strong> — Lemonade is already running (Stage 0 starts it if needed); run <code>~/.local/state/omarchy-local-ai/stage1-architect-prompt.md</code> with your agent — <a href="https://github.com/earendil-works/pi">Pi</a> (Omarchy's default) or Hermes. It audits the machine and writes a reviewable <code>deploy-final.sh</code> (never runs anything itself).</li>
     <li><strong>Review &amp; deploy</strong> — lint with <code>check-deploy</code>, read <code>deploy-final.sh</code>, then run it yourself.</li>
-    <li><strong>Rollback</strong> — <code>rollback-last</code> restores user configs anytime; <code>omarchy-snapshot restore &lt;id&gt;</code> for full OS rollback.</li>
+    <li><strong>Rollback &amp; cleanup</strong> — <code>rollback-last</code> restores user configs anytime; <code>omarchy-snapshot restore &lt;id&gt;</code> for full OS rollback; <code>clean-models</code> removes unused model downloads.</li>
   </ol>
 
   <h2>Requirements</h2>

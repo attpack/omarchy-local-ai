@@ -202,7 +202,7 @@ EOF
 
 echo "-> Installing helper scripts into ${BIN_DIR}..."
 mkdir -p "$BIN_DIR"
-for helper in check-deploy.sh rollback-last.sh; do
+for helper in check-deploy.sh rollback-last.sh clean-models.sh; do
   cp "$INSTALL_DIR/$helper" "${BIN_DIR}/$(basename "$helper" .sh)"
   chmod +x "${BIN_DIR}/$(basename "$helper" .sh)"
 done
