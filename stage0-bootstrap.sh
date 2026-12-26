@@ -39,7 +39,14 @@ checkpoint() {
 
   if command -v omarchy-snapshot >/dev/null 2>&1; then
     echo "-> omarchy-snapshot detected. Create a built-in OS snapshot for ${label}? [y/N]"
-    read -r reply
+    # Read from /dev/tty so the prompt still works when this script is
+    # invoked through a pipe (e.g. curl | bash); default to No if none.
+    # Note: -r /dev/tty can be true even when it can't be opened, so test
+    # an actual open.
+    local reply=""
+    if (exec </dev/tty) 2>/dev/null; then
+      read -r reply < /dev/tty 2>/dev/null || reply=""
+    fi
     if [[ "$reply" =~ ^[Yy]$ ]]; then
       omarchy-snapshot create \
         && echo "-> Built-in OS snapshot created (list with: omarchy-snapshot list)." \

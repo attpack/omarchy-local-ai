@@ -10,6 +10,11 @@ On a fresh Omarchy system (no login required):
 curl -fsSL https://attpack.github.io/omarchy-local-ai/install.sh | bash
 ```
 
+The installer first checks for pending system updates. If kernel/firmware
+updates are pending it stops and asks you to run `omarchy update`, reboot,
+then re-run (a reboot is required after kernel updates). To skip the check:
+`SKIP_UPDATE_CHECK=1 curl -fsSL ... | bash`.
+
 Download page with instructions: https://attpack.github.io/omarchy-local-ai/
 
 ## Run Order
