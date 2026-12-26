@@ -1,0 +1,174 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+MIN_MEM_GB=16
+HOST="127.0.0.1"
+PORT="8000"
+ENDPOINT="http://${HOST}:${PORT}/v1"
+ALIAS_NAME="omarchy-coding"
+STATE_DIR="$HOME/.local/share/omarchy-ai"
+STATE_FILE="$STATE_DIR/state.env"
+PROMPT_DST="$STATE_DIR/stage1-architect-prompt.md"
+
+mkdir -p "$STATE_DIR" "$HOME/.config/environment.d" "$HOME/.hermes"
+
+# Built-in rollback checkpoint (no third-party backup tools)
+checkpoint() {
+  local label="${1:-pre-edit}"
+  local stamp
+  stamp="$(date +%Y%m%d-%H%M%S)"
+  local backup_dir="$STATE_DIR/backups/${stamp}-${label}"
+  mkdir -p "$backup_dir"
+
+  echo "=== Creating rollback checkpoint: ${label} (${stamp}) ==="
+
+  for target in \
+    "$HOME/.config/environment.d/ai.conf" \
+    "$HOME/.config/systemd/user/omarchy-llm.service" \
+    "$HOME/.continue/config.yaml" \
+    "$HOME/.continue/config.json" \
+    "$HOME/.hermes/MEMORY.md" \
+    "$STATE_FILE"; do
+    if [[ -e "$target" ]]; then
+      local rel="${target#$HOME/}"
+      mkdir -p "$backup_dir/$(dirname "$rel")"
+      cp -a "$target" "$backup_dir/$rel"
+    fi
+  done
+
+  if command -v omarchy-snapshot >/dev/null 2>&1; then
+    echo "-> omarchy-snapshot detected. Create a built-in OS snapshot for ${label}? [y/N]"
+    read -r reply
+    if [[ "$reply" =~ ^[Yy]$ ]]; then
+      omarchy-snapshot create \
+        && echo "-> Built-in OS snapshot created (list with: omarchy-snapshot list)." \
+        || echo "WARN: omarchy-snapshot create failed; local file backup is still saved."
+    fi
+  fi
+
+  echo "$backup_dir" > "$STATE_DIR/last-checkpoint.txt"
+  echo "Checkpoint saved to: $backup_dir"
+}
+
+checkpoint "stage0-start"
+
+# Distinguish discrete VRAM vs. APU/unified GTT without misreading 128GB system RAM
+detect_memory() {
+  local dgpu_mb=0
+  local gtt_mb=0
+  local mode="unknown"
+
+  if command -v nvidia-smi >/dev/null 2>&1; then
+    local nv_mb
+    nv_mb=$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits 2>/dev/null | sort -nr | head -n1 || true)
+    if [[ -n "${nv_mb:-}" && "$nv_mb" -gt "$dgpu_mb" ]]; then
+      dgpu_mb=$nv_mb
+      mode="discrete-nvidia"
+    fi
+  fi
+
+  for f in /sys/class/drm/card*/device/mem_info_vram_total; do
+    [[ -r "$f" ]] || continue
+    local mb=$(( $(cat "$f") / 1024 / 1024 ))
+    if (( mb >= 8192 && mb > dgpu_mb )); then
+      dgpu_mb=$mb
+      mode="discrete-amd"
+    fi
+  done
+
+  if (( dgpu_mb == 0 )); then
+    for f in /sys/class/drm/card*/device/mem_info_gtt_total; do
+      [[ -r "$f" ]] || continue
+      local mb=$(( $(cat "$f") / 1024 / 1024 ))
+      if (( mb > gtt_mb )); then
+        gtt_mb=$mb
+        mode="apu-unified"
+      fi
+    done
+  fi
+
+  local usable_gb=0
+  if (( dgpu_mb > 0 )); then
+    usable_gb=$(( dgpu_mb / 1024 ))
+  elif (( gtt_mb > 0 )); then
+    local raw_gb=$(( gtt_mb / 1024 ))
+    if (( raw_gb > 48 )); then
+      usable_gb=$(( raw_gb - 24 ))
+    else
+      usable_gb=$raw_gb
+    fi
+  fi
+
+  echo "${mode}:${usable_gb}"
+}
+
+MEM_INFO=$(detect_memory)
+GPU_MODE="${MEM_INFO%%:*}"
+USABLE_GB="${MEM_INFO##*:}"
+
+echo "Detected mode: $GPU_MODE | Usable AI memory: ${USABLE_GB} GB"
+if (( USABLE_GB < MIN_MEM_GB )); then
+  echo "ERROR: Usable AI memory (${USABLE_GB} GB) is below the ${MIN_MEM_GB} GB minimum." >&2
+  echo "If this is an APU (e.g., Strix Halo), check BIOS UMA / kernel ttm.pages_limit or amdgpu.gttsize." >&2
+  exit 1
+fi
+
+if (( USABLE_GB >= 48 )); then
+  STARTER_MODEL="Qwen4-35B-A3B-Q8_0-GGUF"
+  TIER="tier-c-apu-large"
+elif (( USABLE_GB >= 24 )); then
+  STARTER_MODEL="Qwen4-35B-A3B-Q4_K_M-GGUF"
+  TIER="tier-b-mid"
+else
+  STARTER_MODEL="Qwen4-12B-Q4_K_M-GGUF"
+  TIER="tier-a-16gb"
+fi
+
+echo "Selected starter tier: $TIER | Model: $STARTER_MODEL"
+
+if ! command -v lemonade >/dev/null 2>&1 && ! command -v lemonade-server >/dev/null 2>&1; then
+  echo "ERROR: Lemonade CLI/server not found in PATH. Install Lemonade from its official repo and re-run." >&2
+  exit 1
+fi
+
+if command -v lemonade >/dev/null 2>&1; then
+  lemonade pull "$STARTER_MODEL" || echo "WARN: 'lemonade pull' failed; check exact model name in 'lemonade list'."
+  lemonade alias add "$ALIAS_NAME" "$STARTER_MODEL" 2>/dev/null || true
+fi
+
+cat > "$STATE_FILE" <<EOF
+STAGE1_SWAPS=0
+MAX_SWAPS=1
+GPU_MODE=$GPU_MODE
+USABLE_GB=$USABLE_GB
+TIER=$TIER
+ACTIVE_MODEL=$STARTER_MODEL
+ENDPOINT=$ENDPOINT
+ALIAS_NAME=$ALIAS_NAME
+EOF
+
+cat > "$HOME/.config/environment.d/ai.conf" <<EOF
+OPENAI_BASE_URL=$ENDPOINT
+LOCAL_LLM_ENDPOINT=$ENDPOINT
+LOCAL_LLM_MODEL=$ALIAS_NAME
+HERMES_LOCAL_MODEL=$ALIAS_NAME
+EOF
+
+if [[ -f "$SCRIPT_DIR/stage1-architect-prompt.md" ]]; then
+  cp -a "$SCRIPT_DIR/stage1-architect-prompt.md" "$PROMPT_DST"
+fi
+
+if ! command -v hermes >/dev/null 2>&1; then
+  echo "NOTE: Hermes Agent is not installed yet."
+  echo "Install it from the official Nous Research repo (pinned release tag), then run Stage 1."
+fi
+
+if curl -sf "${ENDPOINT}/models" >/dev/null 2>&1; then
+  echo "OK: Local endpoint responding at ${ENDPOINT}/models"
+else
+  echo "NOTE: Start the server first (e.g., lemonade-server serve --host ${HOST} --port ${PORT})"
+fi
+
+echo "Stage 0 complete."
+echo "Next: Launch Hermes and feed $PROMPT_DST"
