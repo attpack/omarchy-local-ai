@@ -16,8 +16,14 @@ Download page with instructions: https://attpack.github.io/omarchy-local-ai/
 1. `chmod +x stage0-bootstrap.sh check-deploy.sh rollback-last.sh`
 2. `./stage0-bootstrap.sh` — creates a Stage 0 checkpoint, detects discrete VRAM vs. APU GTT (16 GB minimum), pulls/aliases a starter model via Lemonade, and writes `state.env` + `environment.d/ai.conf`.
 3. Start Lemonade on loopback (`lemonade-server serve --host 127.0.0.1 --port 8000`) if not already running.
-4. Launch Hermes and pass `~/.local/share/omarchy-ai/stage1-architect-prompt.md`.
+4. Launch Hermes and pass `~/.local/state/omarchy-local-ai/stage1-architect-prompt.md`.
 5. If Stage 1 recommends a swap (capped at 1 swap), approve it, restart Lemonade, and re-run the prompt once.
 6. Lint the generated script: `./check-deploy.sh`
-7. Review `~/.local/share/omarchy-ai/deploy-final.sh`, then run it.
+7. Review `~/.local/state/omarchy-local-ai/deploy-final.sh`, then run it.
 8. Revert user configs anytime with `./rollback-last.sh` (or `omarchy-snapshot restore <id>` for root).
+
+## Directory Layout
+- Repo/source: `~/.local/share/omarchy-local-ai/` (installed by `install.sh`)
+- State, backups, `state.env`: `~/.local/state/omarchy-local-ai/` (created by `stage0-bootstrap.sh`)
+
+State is kept separate from source so reinstalls/upgrades never touch your backups.

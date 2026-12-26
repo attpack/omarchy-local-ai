@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-TARGET="${1:-$HOME/.local/share/omarchy-ai/deploy-final.sh}"
+TARGET="${1:-$HOME/.local/state/omarchy-local-ai/deploy-final.sh}"
 if [[ ! -f "$TARGET" ]]; then
   echo "ERROR: File not found: $TARGET" >&2
   exit 1

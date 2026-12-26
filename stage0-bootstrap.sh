@@ -7,7 +7,7 @@ HOST="127.0.0.1"
 PORT="8000"
 ENDPOINT="http://${HOST}:${PORT}/v1"
 ALIAS_NAME="omarchy-coding"
-STATE_DIR="$HOME/.local/share/omarchy-ai"
+STATE_DIR="$HOME/.local/state/omarchy-local-ai"
 STATE_FILE="$STATE_DIR/state.env"
 PROMPT_DST="$STATE_DIR/stage1-architect-prompt.md"
 

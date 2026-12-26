@@ -1,14 +1,14 @@
 You are the Stage 1 Systems Architect for this Omarchy Linux workstation.
-Audit the live machine, verify whether the active local AI model is the best fit for coding and Omarchy OS maintenance, decide whether to swap models (strictly capped at 1 swap), and generate a reviewable `~/.local/share/omarchy-ai/deploy-final.sh`.
+Audit the live machine, verify whether the active local AI model is the best fit for coding and Omarchy OS maintenance, decide whether to swap models (strictly capped at 1 swap), and generate a reviewable `~/.local/state/omarchy-local-ai/deploy-final.sh`.
 
 ### Hard Safety Rules
-- Do NOT execute `sudo`, `pacman -S/-R`, `rm -rf`, bootloader edits, or writes outside `~/.local/share/omarchy-ai/` without my explicit approval.
-- Do NOT apply system changes directly during this audit. Write everything into `~/.local/share/omarchy-ai/deploy-final.sh` and print a concise review summary first.
+- Do NOT execute `sudo`, `pacman -S/-R`, `rm -rf`, bootloader edits, or writes outside `~/.local/state/omarchy-local-ai/` without my explicit approval.
+- Do NOT apply system changes directly during this audit. Write everything into `~/.local/state/omarchy-local-ai/deploy-final.sh` and print a concise review summary first.
 - Never bind inference servers to `0.0.0.0`; keep them strictly on `127.0.0.1`.
-- Use only built-in Omarchy tools (`omarchy-snapshot`) and local file backups in `~/.local/share/omarchy-ai/backups/`—do NOT assume or reference any third-party dotfile backup tool.
+- Use only built-in Omarchy tools (`omarchy-snapshot`) and local file backups in `~/.local/state/omarchy-local-ai/backups/`—do NOT assume or reference any third-party dotfile backup tool.
 
 ### Step 1: Read State & Audit Hardware
-1. Read `~/.local/share/omarchy-ai/state.env` (`STAGE1_SWAPS`, `MAX_SWAPS`, `GPU_MODE`, `USABLE_GB`, `TIER`, `ACTIVE_MODEL`).
+1. Read `~/.local/state/omarchy-local-ai/state.env` (`STAGE1_SWAPS`, `MAX_SWAPS`, `GPU_MODE`, `USABLE_GB`, `TIER`, `ACTIVE_MODEL`).
 2. Run read-only probes:
    - `lspci | grep -iE 'vga|3d|display'`
    - `vulkaninfo --summary` (if present)
@@ -26,16 +26,16 @@ Run a lightweight 3-part check in `/tmp/omarchy-ai-audit`:
    - **Tier C (48 GB+ / Strix Halo ~100 GB):** `65536–131072` context with Flash Attention, `--cache-reuse`, and `Q8_0` / `Q6_K_XL`.
 
 ### Step 3: Swap Decision (1-Swap Cap)
-- Check `STAGE1_SWAPS` in `~/.local/share/omarchy-ai/state.env`.
+- Check `STAGE1_SWAPS` in `~/.local/state/omarchy-local-ai/state.env`.
 - If `STAGE1_SWAPS < MAX_SWAPS` AND the active model fails a check (or a clearly better Lemonade-supported model fits this tier):
   1. Explain why the current model is suboptimal and which model you recommend.
-  2. Set `STAGE1_SWAPS=1` and update `ACTIVE_MODEL` in `~/.local/share/omarchy-ai/state.env`.
+  2. Set `STAGE1_SWAPS=1` and update `ACTIVE_MODEL` in `~/.local/state/omarchy-local-ai/state.env`.
   3. Print the exact `lemonade` pull/alias/restart commands for my approval and stop so I can re-run this prompt once on the new model.
 - Otherwise, proceed to Step 4.
 
 ### Step 4: Generate `deploy-final.sh` (With Built-in Rollback)
-Write `~/.local/share/omarchy-ai/deploy-final.sh` (do NOT run it) containing:
-1. A `checkpoint "pre-final-deploy"` function at the top that copies existing AI/IDE/Hermes configs to `~/.local/share/omarchy-ai/backups/<timestamp>-pre-final-deploy/`, saves the path to `~/.local/share/omarchy-ai/last-checkpoint.txt`, and prompts before running `omarchy-snapshot create`.
+Write `~/.local/state/omarchy-local-ai/deploy-final.sh` (do NOT run it) containing:
+1. A `checkpoint "pre-final-deploy"` function at the top that copies existing AI/IDE/Hermes configs to `~/.local/state/omarchy-local-ai/backups/<timestamp>-pre-final-deploy/`, saves the path to `~/.local/state/omarchy-local-ai/last-checkpoint.txt`, and prompts before running `omarchy-snapshot create`.
 2. Systemd user unit (`~/.config/systemd/user/omarchy-llm.service`) bound to `127.0.0.1` with Flash Attention, tier-matched `--ctx-size`, and prompt/slot caching.
 3. Omarchy defaults (`~/.config/environment.d/ai.conf` + shell helpers `ai-status`, `ai-start`, `ai-stop`, `ai-logs`, `ai-swap`).
 4. VS Code `Continue` config wired to `http://127.0.0.1:8000/v1` (Chat/Inline Edit only; autocomplete off).

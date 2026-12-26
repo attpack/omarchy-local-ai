@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-LAST_FILE="$HOME/.local/share/omarchy-ai/last-checkpoint.txt"
+LAST_FILE="$HOME/.local/state/omarchy-local-ai/last-checkpoint.txt"
 if [[ ! -f "$LAST_FILE" ]]; then
   echo "ERROR: No checkpoint recorded at $LAST_FILE" >&2
   exit 1

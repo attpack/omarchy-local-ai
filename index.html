@@ -88,6 +88,7 @@
     <li>Creates a rollback checkpoint (<code>omarchy-snapshot</code> + local file backups)</li>
     <li>Detects GPU memory (discrete VRAM or APU unified) and picks a starter model tier</li>
     <li>Pulls and aliases the starter model via Lemonade</li>
+    <li>Writes state and backups to <code>~/.local/state/omarchy-local-ai/</code> (safe from reinstalls)</li>
     <li>Installs <code>check-deploy</code> and <code>rollback-last</code> helpers into <code>~/.local/bin</code></li>
   </ol>
 
