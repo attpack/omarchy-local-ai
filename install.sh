@@ -123,7 +123,13 @@ preflight_updates
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
-echo "-> Downloading ${REPO_NAME} (${BRANCH})..."
+# Resolve the commit SHA we are about to install (best effort; the branch
+# tarball carries no version metadata of its own).
+COMMIT_SHA="$(curl -fsSL "https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/commits/${BRANCH}" 2>/dev/null \
+  | grep -m1 '"sha"' | cut -d'"' -f4 || true)"
+COMMIT_SHA="${COMMIT_SHA:-unknown}"
+
+echo "-> Downloading ${REPO_NAME} (${BRANCH} @ ${COMMIT_SHA:0:7})..."
 if ! curl -fsSL "$TARBALL_URL" -o "${TMP_DIR}/repo.tar.gz"; then
   echo "ERROR: Download failed. Check your network connection." >&2
   exit 1
@@ -131,8 +137,17 @@ fi
 
 # Fresh vs upgrade: an existing install dir means this is an update run.
 INSTALL_MODE="fresh"
-[[ -d "$INSTALL_DIR" ]] && INSTALL_MODE="upgrade"
+PREV_COMMIT=""
+if [[ -d "$INSTALL_DIR" ]]; then
+  INSTALL_MODE="upgrade"
+  PREV_COMMIT="$(grep -E '^COMMIT=' "${HOME}/.local/state/${REPO_NAME}/install-info" 2>/dev/null | cut -d= -f2 || true)"
+fi
 echo "-> Install mode: ${INSTALL_MODE}"
+if [[ "$INSTALL_MODE" == "upgrade" && -n "$PREV_COMMIT" && "$PREV_COMMIT" != "$COMMIT_SHA" ]]; then
+  echo "-> Upgrading ${PREV_COMMIT:0:7} -> ${COMMIT_SHA:0:7}"
+elif [[ "$INSTALL_MODE" == "upgrade" ]]; then
+  echo "-> Already at ${COMMIT_SHA:0:7}; files refreshed in place."
+fi
 
 echo "-> Extracting to ${INSTALL_DIR}..."
 mkdir -p "$INSTALL_DIR"
@@ -151,6 +166,7 @@ INSTALLED_AT=$(date -Iseconds)
 INSTALL_MODE=${INSTALL_MODE}
 REPO=${REPO_OWNER}/${REPO_NAME}
 REF=${BRANCH}
+COMMIT=${COMMIT_SHA}
 EOF
 
 echo "-> Installing helper scripts into ${BIN_DIR}..."

@@ -58,11 +58,14 @@ The typical just-after-factory-reset case.
 Re-running the one-liner after we've pushed changes to the repo:
 
 1. Pre-flight runs as usual.
-2. install.sh detects the existing install → **"Install mode: upgrade"**.
+2. install.sh detects the existing install → **"Install mode: upgrade"**, and
+   reports the version change (e.g. `Upgrading e001e5d -> a1b2c3d`, or
+   "Already at <sha>; files refreshed in place"). The installed commit SHA is
+   recorded in `~/.local/state/omarchy-local-ai/install-info` (`COMMIT=`).
 3. Repo scripts are refreshed in `~/.local/share/omarchy-local-ai/`; helpers
    in `~/.local/bin/` are refreshed.
 4. `~/.local/state/omarchy-local-ai/install-info` is stamped with the new
-   timestamp/mode (version awareness).
+   timestamp, mode, and commit SHA (version awareness).
 5. Stage 0 re-runs safely:
    - New rollback checkpoint is created (always safe to roll back).
    - **`STAGE1_SWAPS` is preserved** — the 1-swap cap survives upgrades, so
