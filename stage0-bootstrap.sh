@@ -2,7 +2,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-MIN_MEM_GB=16
+MIN_MEM_GB=8
 HOST="127.0.0.1"
 PORT="8000"
 ENDPOINT="http://${HOST}:${PORT}/v1"
@@ -124,15 +124,18 @@ if (( USABLE_GB < MIN_MEM_GB )); then
   exit 1
 fi
 
-if (( USABLE_GB >= 48 )); then
-  STARTER_MODEL="Qwen4-35B-A3B-Q8_0-GGUF"
-  TIER="tier-c-apu-large"
-elif (( USABLE_GB >= 24 )); then
-  STARTER_MODEL="Qwen4-35B-A3B-Q4_K_M-GGUF"
+# Model names verified against the live Lemonade catalog (lemonade list).
+# Tiers below ~16 GB rely on hybrid offload: VRAM + system RAM mmap,
+# which llama.cpp handles automatically for MoE / partial-layer models.
+if (( USABLE_GB >= 24 )); then
+  STARTER_MODEL="Qwen4-35B-A3B-GGUF-UD-Q4_K_XL"
+  TIER="tier-c-large"
+elif (( USABLE_GB >= 16 )); then
+  STARTER_MODEL="Qwen3-30B-A3B-Instruct-2507-GGUF"
   TIER="tier-b-mid"
-else
-  STARTER_MODEL="Qwen4-12B-Q4_K_M-GGUF"
-  TIER="tier-a-16gb"
+elif (( USABLE_GB >= 8 )); then
+  STARTER_MODEL="Qwen3-14B-GGUF"
+  TIER="tier-a-8gb"
 fi
 
 echo "Selected starter tier: $TIER | Model: $STARTER_MODEL"
@@ -143,7 +146,11 @@ if ! command -v lemonade >/dev/null 2>&1 && ! command -v lemonade-server >/dev/n
 fi
 
 if command -v lemonade >/dev/null 2>&1; then
-  lemonade pull "$STARTER_MODEL" || echo "WARN: 'lemonade pull' failed; check exact model name in 'lemonade list'."
+  if ! lemonade pull "$STARTER_MODEL"; then
+    echo "ERROR: 'lemonade pull ${STARTER_MODEL}' failed." >&2
+    echo "       Verify the exact name with: lemonade list" >&2
+    exit 1
+  fi
   lemonade alias add "$ALIAS_NAME" "$STARTER_MODEL" 2>/dev/null || true
 fi
 

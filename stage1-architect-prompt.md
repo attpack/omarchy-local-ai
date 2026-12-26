@@ -21,9 +21,9 @@ Run a lightweight 3-part check in `/tmp/omarchy-ai-audit`:
 1. **Tool-call adherence:** Valid JSON arguments matching a schema without markdown prose leakage.
 2. **Scratch diff accuracy:** Generate and apply a small unified diff on a test Python file.
 3. **Throughput & context headroom:** Approximate decode tok/s and confirm prompt + tool schemas leave safe headroom:
-   - **Tier A (16–23 GB):** `16384–32768` context; keep routine tool loops concise/non-thinking.
-   - **Tier B (24–47 GB):** `32768–65536` context with Flash Attention and prompt/slot caching.
-   - **Tier C (48 GB+ / Strix Halo ~100 GB):** `65536–131072` context with Flash Attention, `--cache-reuse`, and `Q8_0` / `Q6_K_XL`.
+   - **Tier A (8–15 GB):** `8192–16384` context; rely on hybrid offload (VRAM + system RAM mmap, partial layer offload for MoE models); keep routine tool loops concise/non-thinking.
+   - **Tier B (16–23 GB):** `16384–32768` context with Flash Attention and prompt/slot caching; MoE models may still offload expert layers to system RAM.
+   - **Tier C (24 GB+):** `32768–65536+` context with Flash Attention, `--cache-reuse`, and quantization matched to available memory (`Q4_K_XL` and up on 48 GB+ / Strix Halo ~100 GB).
 
 ### Step 3: Swap Decision (1-Swap Cap)
 - Check `STAGE1_SWAPS` in `~/.local/state/omarchy-local-ai/state.env`.

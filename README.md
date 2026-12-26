@@ -19,7 +19,7 @@ Download page with instructions: https://attpack.github.io/omarchy-local-ai/
 
 ## Run Order
 1. `chmod +x stage0-bootstrap.sh check-deploy.sh rollback-last.sh`
-2. `./stage0-bootstrap.sh` — creates a Stage 0 checkpoint, detects discrete VRAM vs. APU GTT (16 GB minimum), pulls/aliases a starter model via Lemonade, and writes `state.env` + `environment.d/ai.conf`.
+2. `./stage0-bootstrap.sh` — creates a Stage 0 checkpoint, detects discrete VRAM vs. APU GTT (8 GB minimum; 8–15 GB tiers use hybrid offload into system RAM), pulls/aliases a starter model via Lemonade, and writes `state.env` + `environment.d/ai.conf`.
 3. Start Lemonade on loopback (`lemonade-server serve --host 127.0.0.1 --port 8000`) if not already running.
 4. Launch Hermes and pass `~/.local/state/omarchy-local-ai/stage1-architect-prompt.md`.
 5. If Stage 1 recommends a swap (capped at 1 swap), approve it, restart Lemonade, and re-run the prompt once.
