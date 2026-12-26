@@ -30,7 +30,7 @@ see [WORKFLOWS.md](WORKFLOWS.md).
    1. **Restore point #1** (file backups always; `omarchy-snapshot` offered — needs sudo)
    2. Detects GPU (NVIDIA/AMD/Intel, discrete VRAM / APU GTT / mixed; 8 GB minimum)
    3. Starts the Lemonade server if needed (systemd user unit `lemond`; port from `lemonade config`, default 13305)
-   4. Queries the live catalog, picks a model that fits dedicated memory with a cache reserve, pulls + aliases it (`omarchy-coding`)
+   4. Queries the live catalog and scores candidates — tool-calling family reputation, MoE active params, quant quality, and fit headroom (sweet spot 60–80% of budget, not 100%; flagship-first above 32 GB) — then pulls + aliases the best staging default (`omarchy-coding`)
    5. Sizes the context cache (`CTX_SIZE` in `state.env`), raised to cover the harness's fixed prompt budget when Hermes is present
    6. **Sets the default harness** — Pi (preferred) or Hermes configured to use the local model (configs backed up first)
    7. Writes `state.env` + `environment.d/ai.conf`, copies the Stage 1 prompt

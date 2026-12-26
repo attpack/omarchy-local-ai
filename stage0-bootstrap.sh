@@ -221,17 +221,31 @@ else
 fi
 
 # Pick the starter model dynamically from the live Lemonade catalog instead
-# of hard-coding names. Policy: the model must fit *dedicated* memory with a
-# reserve left for the KV cache, compute buffers, and the agent's own prompt
-# budget (Hermes defaults to a very large context window — the cache must fit
-# alongside the weights). Reserve = ~25% of usable memory, minimum 4 GB.
+# of hard-coding names. This first download is a STAGING default, not a final
+# decision: Stage 1 is run by the local AI itself and does the real fitness
+# research (hardware facts, live benchmarks, user intent) — it decides whether
+# to replace the starter (capped at 1 swap). So the picker optimizes for a
+# robust, fast, sensible starting point on unknown hardware.
+#
+# Policy: the model must fit *dedicated* memory with a reserve left for the
+# KV cache, compute buffers, and the agent's own prompt budget. Reserve =
+# ~25% of usable memory, minimum 4 GB. Among candidates that fit, score by:
+#   - family tool-calling reputation (Qwen3.x / gpt-oss proven; legacy weak)
+#   - MoE active params (A3B etc.): fast decode + graceful RAM offload
+#   - coder specialization (small bonus: this is a coding AND OS tool)
+#   - quant quality (Q8 > Q6 > Q5 > Q4_K_XL > Q4_K_M)
+#   - fit headroom: the sweet spot is 60-80% of budget, NOT 100% — bigger
+#     does not mean better for agentic use; decode speed and KV-cache room
+#     matter more than raw parameter count. >85% fill is penalized.
+#   Above 32 GB usable, flagship-first: no headroom penalty, reward capacity.
+#   Quality floor: >= 3B params when parseable from the name (no toys).
+#   Recipe must be exactly "llamacpp": llamacpp-hrx is excluded (AMD
+#   experimental runtime, gfx1100/gfx1150/gfx1151 only, narrow model support).
 # Only if nothing fits do we fall back to hybrid offload (VRAM + system RAM)
-# and say so loudly. Among candidates, prefer coding-oriented models and take
-# the largest that fits. Stage 1 then runs the real fitness checks and may
-# swap the model (capped at 1 swap).
+# and say so loudly. Stage 1 then runs the real fitness checks and may swap.
 # Override with: STARTER_MODEL=<name> ./stage0-bootstrap.sh
 select_starter_model() {
-  local total_gb avail_gb reserve_gb fit_budget hybrid_budget
+  local total_gb avail_gb reserve_gb fit_budget hybrid_budget mode
   total_gb=$(( $(awk '/MemTotal/ {print $2}' /proc/meminfo) / 1024 / 1024 ))
   avail_gb=$(( $(awk '/MemAvailable/ {print $2}' /proc/meminfo) / 1024 / 1024 ))
 
@@ -241,31 +255,87 @@ select_starter_model() {
   hybrid_budget=$(( USABLE_GB + avail_gb / 2 ))
   (( hybrid_budget > total_gb * 95 / 100 )) && hybrid_budget=$(( total_gb * 95 / 100 ))
 
-  # $1 = budget; prints "name size" for the best coding-preferred fit.
+  if (( USABLE_GB > 32 )); then mode="flagship"; else mode="consumer"; fi
+
+  # $1 = budget (GB); $2 = mode. Prints "score|fill-dist|size|name" for the
+  # best-scoring candidate, or nothing. All signals are parsed from the model
+  # name — the only metadata Lemonade exposes (list has name/size/recipe).
   _catalog_pick() {
-    lemonade list 2>/dev/null | awk -v budget="$1" '
-      $4 ~ /^llamacpp/ && $3 ~ /^[0-9.]+$/ && ($3 + 0) <= (budget + 0) &&
-      $1 !~ /-MTP/ && $1 !~ /[Oo]mni|-VL|[Ii]mage|[Aa]udio|[Ss]peech|[Tt][Tt][Ss]/ {
-        coding = ($1 ~ /[Cc]oder|[Cc]ode|devstral|[Qq]wen|[Dd]eep[Ss]eek|gpt-oss|starcoder/)
-        if (coding && (($3 + 0) > best_coding || best_coding == 0)) { best_coding = $3 + 0; name = $1 }
-        if (($3 + 0) > best_any || best_any == 0) { best_any = $3 + 0; any_name = $1 }
+    lemonade list 2>/dev/null | awk -v budget="$1" -v mode="$2" '
+      function famscore(n) {
+        if (n ~ /^Qwen4/) return 30
+        if (n ~ /^Qwen3\.[68]/) return 28
+        if (n ~ /^Qwen3\.5/) return 26
+        if (n ~ /^Qwen3-[Cc]oder/) return 24
+        if (n ~ /^gpt-oss/) return 25
+        if (n ~ /^Devstral/) return 22
+        if (n ~ /^Qwen3/) return 22
+        if (n ~ /^Qwen2\.5-[Cc]oder/) return 18
+        if (n ~ /^GLM-4/) return 16
+        if (n ~ /^Mistral-Small/) return 15
+        if (n ~ /^Gemma-4/) return 14
+        if (n ~ /^LFM2/) return 12
+        if (n ~ /^Phi-4/) return 12
+        if (n ~ /^DeepSeek/) return 10
+        if (n ~ /^SmolLM/) return 8
+        if (n ~ /^Llama-3/) return 6
+        return 5
       }
-      END {
-        if (best_coding > 0) printf "%s %.2f\n", name, best_coding
-        else if (best_any > 0) printf "%s %.2f\n", any_name, best_any
-      }' || true
+      function quant(n) {
+        if (n ~ /Q8/) return 4
+        if (n ~ /Q6/) return 3
+        if (n ~ /Q5_K/) return 2
+        if (n ~ /Q4_K_XL|UD-Q4K/) return 1
+        return 0
+      }
+      $4 == "llamacpp" && $3 ~ /^[0-9.]+$/ {
+        name = $1; size = $3 + 0
+        if (name ~ /-MTP|[Oo]mni|-VL|[Ii]mage|[Aa]udio|[Ss]peech|[Tt][Tt][Ss]|[Ee]mbed|[Rr][Nn][Nn][Tt]|[Ss]afety|[Rr]epool|prompt-[Rr]outer|sanity|[Gg]iga3|MiniCPM-[Vv]/) next
+        if (size > budget) next
+        total = -1; active = -1
+        if (match(name, /[0-9]+(\.[0-9]+)?[Bb]/)) {
+          tok = substr(name, RSTART, RLENGTH); gsub(/[Bb]/, "", tok); total = tok + 0
+        }
+        if (match(name, /A[0-9]+(\.[0-9]+)?B/)) {
+          tok = substr(name, RSTART + 1, RLENGTH - 2); active = tok + 0
+        }
+        if (total >= 0 && total < 3) next
+        s = famscore(name)
+        if (name ~ /[Cc]oder/ || name ~ /[Dd]evstral/) s += 3
+        if (active >= 0) { if (active <= 4) s += 8; else if (active <= 6) s += 4 }
+        else if (total >= 0 && total <= 9) s += 3
+        if (active < 0 && total > 20) s -= 4
+        s += quant(name)
+        frac = size / budget
+        if (mode == "flagship") {
+          cap = (total > 0 ? total / 5 : 0); if (cap > 12) cap = 12
+          s += cap
+        } else {
+          if (frac > 0.85) s -= 8
+          else if (frac >= 0.60) s += 12
+          else if (frac >= 0.45) s += 8
+          else if (frac >= 0.30) s += 6
+          else s += 2
+        }
+        fd = frac - 0.70; if (fd < 0) fd = -fd
+        printf "%.1f|%.2f|%.2f|%s\n", s, fd, size, name
+      }' | sort -t"|" -k1,1nr -k2,2n -k3,3nr | head -1 || true
   }
 
-  local catalog
-  catalog="$(_catalog_pick "$fit_budget")"
+  local catalog pick_name pick_size pick_pct
+  catalog="$(_catalog_pick "$fit_budget" "$mode")"
   if [[ -n "$catalog" ]]; then
-    STARTER_MODEL="${catalog%% *}"
-    echo "Catalog pick: ${STARTER_MODEL} (${catalog##* } GB, fits dedicated memory with ${reserve_gb} GB cache reserve)"
+    pick_name="$(cut -d"|" -f4 <<<"$catalog")"
+    pick_size="$(cut -d"|" -f3 <<<"$catalog")"
+    pick_pct="$(awk -v s="$pick_size" -v b="$fit_budget" 'BEGIN { printf "%d", s / b * 100 }')"
+    STARTER_MODEL="$pick_name"
+    echo "Catalog pick: ${STARTER_MODEL} (${pick_size} GB = ${pick_pct}% of the ${fit_budget} GB budget, ${mode} mode)"
+    echo "  Staging default — Stage 1 researches fitness and may replace it (1 swap)."
     return 0
   fi
 
   # Nothing fits dedicated memory: fall back to hybrid offload, loudly.
-  catalog="$(_catalog_pick "$hybrid_budget")"
+  catalog="$(_catalog_pick "$hybrid_budget" "$mode")"
   if [[ -z "$catalog" ]]; then
     if ! lemonade list >/dev/null 2>&1; then
       echo "ERROR: Could not query the Lemonade catalog." >&2
@@ -276,9 +346,11 @@ select_starter_model() {
     echo "       Or override manually: STARTER_MODEL=<model-name> $0" >&2
     return 1
   fi
-  STARTER_MODEL="${catalog%% *}"
+  pick_name="$(cut -d"|" -f4 <<<"$catalog")"
+  pick_size="$(cut -d"|" -f3 <<<"$catalog")"
+  STARTER_MODEL="$pick_name"
   echo "WARN: no model fits dedicated memory (${fit_budget} GB budget);" >&2
-  echo "      falling back to ${STARTER_MODEL} (${catalog##* } GB) which will offload" >&2
+  echo "      falling back to ${STARTER_MODEL} (${pick_size} GB) which will offload" >&2
   echo "      into system RAM — slower, and cache headroom is tight." >&2
 }
 

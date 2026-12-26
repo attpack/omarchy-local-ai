@@ -19,8 +19,11 @@ After one run of the installer, a fresh Omarchy machine should have:
 
 1. **Restore point #1** — a checkpoint before any changes (file backups always;
    `omarchy-snapshot` offered — it needs sudo, so it's an interactive ask).
-2. **A GPU-compatible model** — picked from the live Lemonade catalog to fit
-   dedicated memory with a cache reserve, pulled and aliased (`omarchy-coding`).
+2. **A GPU-compatible model** — scored from the live Lemonade catalog (family
+   tool-calling reputation, MoE active params, quant quality, fit headroom:
+   sweet spot 60–80% of budget, not 100%) rather than "largest that fits".
+   It is a *staging default*: Stage 1 does the real fitness research and may
+   replace it. Pulled and aliased (`omarchy-coding`).
 3. **A correctly sized cache** — `CTX_SIZE` in `state.env`, raised to cover the
    harness's fixed prompt budget (measured via `hermes prompt-size` when Hermes
    is present).
@@ -157,9 +160,17 @@ Stage 1 may recommend at most **one** swap (capped by `MAX_SWAPS=1` in
 ## Scenario 8: Rollback
 
 - **User configs only:** `rollback-last` restores the most recent checkpoint
-  from `~/.local/state/omarchy-local-ai/backups/`.
-- **Full OS:** `omarchy-snapshot list` → `omarchy-snapshot restore <id>`
-  (snapshots are only created if you agree at the checkpoint prompt).
+  from `~/.local/state/omarchy-local-ai/backups/`. With two checkpoints per
+  Stage 0 run, the *most recent* is usually `stage0-complete` (the known-good
+  configured state). To restore the **pre-install** file state instead, target
+  it explicitly: `rollback-last stage0-start`. See all options with
+  `rollback-last --list`.
+  Note: rollback restores files that existed at checkpoint time; it does not
+  delete files created afterwards.
+- **Full OS / true undo:** `omarchy-snapshot list` → `omarchy-snapshot restore <id>`
+  (snapshots are created at both Stage 0 checkpoints if you agree — they are
+  the real "undo the whole install" restore points, since they capture the
+  root filesystem including files the installer created).
 - **Bad generated script:** never run `deploy-final.sh` without
   `check-deploy` first; it flags sudo, rm -rf, piped remote scripts, force
   pushes, and non-loopback binds.
