@@ -97,9 +97,12 @@ detect_memory() {
 
   local usable_gb=0
   if (( dgpu_mb > 0 )); then
-    usable_gb=$(( dgpu_mb / 1024 ))
+    # Round to nearest GB: a "16 GiB" card reports ~16304 MiB usable after
+    # kernel reservations; truncation would wrongly report 15 GB and fail
+    # the minimum check.
+    usable_gb=$(( (dgpu_mb + 512) / 1024 ))
   elif (( gtt_mb > 0 )); then
-    local raw_gb=$(( gtt_mb / 1024 ))
+    local raw_gb=$(( (gtt_mb + 512) / 1024 ))
     if (( raw_gb > 48 )); then
       usable_gb=$(( raw_gb - 24 ))
     else
