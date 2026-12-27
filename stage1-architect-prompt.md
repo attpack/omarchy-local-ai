@@ -21,14 +21,14 @@ hardware bounds.**
 ### Hard Safety Rules
 - Do NOT execute `sudo`, `pacman -S/-R`, `rm -rf`, bootloader edits, or writes
   outside `~/.local/state/omarchy-local-ai/` without my explicit approval.
-- Do NOT apply system changes directly. Write everything into
-  `~/.local/state/omarchy-local-ai/deploy-final.sh` and print a concise review
-  summary first.
+- Do NOT apply system changes directly. Generate everything into
+  `~/.local/state/omarchy-local-ai/deploy-final.sh` with `make-deploy` (Step 5) and
+  print a concise review summary first.
 - Never bind inference servers to `0.0.0.0`; keep them strictly on `127.0.0.1`.
 - Use only built-in Omarchy tools (`omarchy-snapshot`) and local file backups in
   `~/.local/state/omarchy-local-ai/backups/` — never a third-party dotfile backup tool.
-- Do NOT write `criteria.env`, swap a model, or write `deploy-final.sh` without my
-  explicit confirmation at the relevant step.
+- Do NOT write `criteria.env`, swap a model, or generate `deploy-final.sh` without
+  my explicit confirmation at the relevant step.
 
 ### Memory Fit Rule (hard floor — applies to any model you propose)
 - The model's file size must fit **dedicated** AI memory with enough headroom left
@@ -40,8 +40,9 @@ hardware bounds.**
   (DESIGN.md §4.2). The **final** model may be Hermes-scale; size its context then.
 - Hybrid offload into system RAM is a fallback of last resort, never a default —
   and if you propose it, say so loudly.
-- When writing `deploy-final.sh`, start from `CTX_SIZE` in `state.env` for
-  `--ctx-size`, adjusting only if weights + cache together exceed dedicated memory.
+- `make-deploy` bakes `CTX_SIZE` from `state.env` into `deploy-final.sh`; flag a
+  smaller context in your Step 5 summary only if weights + KV cache together would
+  exceed dedicated memory — never edit the generated file by hand.
 
 ### Step 1 — Interview (record the criteria)
 
@@ -196,30 +197,40 @@ writing `deploy-final.sh`:
 - If I correct the criteria: update `criteria.env` and re-judge (Step 3).
 - If no swap is needed: proceed to Step 5.
 
-### Step 5 — Deploy (write `deploy-final.sh`, never run it)
+### Step 5 — Deploy (generate `deploy-final.sh`, never run it)
 
-Write `~/.local/state/omarchy-local-ai/deploy-final.sh` (do NOT run it) containing:
-1. A `checkpoint "pre-final-deploy"` function at the top that copies existing
-   AI/IDE/agent-harness configs (including `~/.hermes/` if present) to
-   `~/.local/state/omarchy-local-ai/backups/<timestamp>-pre-final-deploy/`, saves
-   the path to `~/.local/state/omarchy-local-ai/last-checkpoint.txt`, and prompts
-   (**defaults to yes**) before running `omarchy-snapshot create`.
-2. A systemd user unit (`~/.config/systemd/user/omarchy-llm.service`) bound to
-   `127.0.0.1` with Flash Attention, tier-matched `--ctx-size`, and prompt/slot
-   caching.
-3. Omarchy defaults (`~/.config/environment.d/ai.conf` + shell helpers `ai-status`,
-   `ai-start`, `ai-stop`, `ai-logs`, `ai-swap`).
-4. VS Code `Continue` config wired to the `ENDPOINT` from `state.env` (Chat/Inline
-   Edit only; autocomplete off).
-5. An agent memory file for the active harness (`~/.hermes/MEMORY.md` for Hermes, or
-   the Pi-equivalent instructions file) documenting this machine's hardware tier,
-   `pacman`/`yay` safety rules, Hyprland config paths, and mandatory approval gates
-   before `sudo`, package installs/removes, `rm -rf`, kernel/bootloader edits, or
-   dotfile edits.
-6. An optional Hyprland scratchpad/keybind snippet printed as text (do NOT overwrite
+Do **not** author `deploy-final.sh` by hand. Writing a multi-hundred-line script
+inline burns a lot of output tokens and can exhaust your context mid-write (this
+has failed real runs). Instead run the generator, which bakes the values you and
+the user settled on into a complete, reviewable script:
+
+    bash "$HOME/.local/share/omarchy-local-ai/make-deploy.sh"
+
+It reads `state.env` + `criteria.env`, fills `deploy-final.sh.template`, and writes
+`~/.local/state/omarchy-local-ai/deploy-final.sh`. (`make-deploy` alone works too
+when `~/.local/bin` is on your PATH.) The generated script contains:
+1. A `checkpoint "pre-final-deploy"` function: copies existing AI/IDE/harness
+   configs to `backups/<timestamp>-pre-final-deploy/`, records the path in
+   `last-checkpoint.txt`, and prompts (**defaults to yes**) before
+   `omarchy-snapshot create`.
+2. A systemd **user** unit (`omarchy-llm.service`) that loads the active model into
+   the running Lemonade server at login — loopback only, no new port.
+3. Shell helpers `ai-status`, `ai-start`, `ai-stop`, `ai-logs`, `ai-swap` in
+   `~/.local/bin` (the `ai.conf` env vars were already written by Stage 0).
+4. VS Code `Continue` config (`~/.continue/config.yaml`) wired to `ENDPOINT`
+   (Chat/Inline Edit only; autocomplete off).
+5. An agent memory file — `~/.hermes/MEMORY.md` for Hermes, or a machine profile in
+   the state dir for Pi — recording hardware tier, package/safety rules, Hyprland
+   paths, and the approval gates before destructive actions.
+6. An optional Hyprland scratchpad snippet, **printed as text** (it never writes
    `hyprland.conf`).
-7. A reminder to run `check-deploy.sh` before executing `deploy-final.sh`, and
-   `rollback-last.sh` if anything needs reverting.
+7. A reminder to run `check-deploy` and how to revert with `rollback-last`.
+
+After generating, read the file back and print a concise review summary — what it
+will change and why — then **stop**. Do NOT run `deploy-final.sh`; the user reviews
+it and runs it themselves (`check-deploy` first). If `CTX_SIZE` in `state.env`
+would leave too little headroom for weights + KV cache together, say so in the
+summary instead of editing the file.
 
 If `HERMES_WANTED=1`, offer the Hermes install as a **separate confirmed step** —
 never silent, and never folded into `deploy-final.sh` unless I ask for it.
