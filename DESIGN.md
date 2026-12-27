@@ -139,6 +139,49 @@ still respects:
 - **loopback-only**, and
 - the **1-swap cap** downstream.
 
+### 4.4 External model-quality data (optional enrichment, offline-first)
+
+Lemonade exposes no quality scores, so §4.1 uses proxies. But collated external
+data exists and we can **leverage it rather than reinvent the wheel**:
+
+- **Capability ranking:** **Artificial Analysis** (artificialanalysis.ai) —
+  Intelligence Index v5.1.1 (0–100, 250+ models, open-weights filter, plus a
+  Progress Index for capability-over-time). Trustworthy and independent. **But**
+  it is cloud/API-based and explicitly *not* hardware-aware, and its top models
+  are proprietary (not in the Lemonade catalog).
+- **Hardware-fit / speed ranking:** community sources map GPU/VRAM → models that
+  fit → measured tok/s — **turbollm.dev/gpu** ("57 cards measured by real users"
+  + VRAM fit checker), **khadim.tech** (by VRAM tier), zerouter.ai, getrigbase.com,
+  localai.computer, localllmbench.com. Some cover our exact cards (RX 9070) and
+  models (Qwen4-35B-A3B, Qwen3.8-27B).
+- **HF Open LLM Leaderboard is dead** (archived March 2025) — do not rely on it.
+- **The catch:** capability (AA) and hardware-fit (turbollm/etc.) are *split*
+  across sources, and they disagree on quant (AA = FP16/API; we serve Q4 GGUF).
+  No single source answers "best reasoning model that fits on *this* GPU."
+
+**Decision — vendor a snapshot, don't live-scrape.** If we use external data, we
+pull down a collated static file (AA capability + a hardware-fit table), ship it /
+refresh it periodically, and **fall back to the offline proxy (§4.1) when
+unavailable**. Live scraping adds failure modes and ToS issues, against the
+no-accounts/offline ethos. This is an *enrichment*, never a dependency — the
+offline proxy remains the floor.
+
+### 4.5 Empirical validation — does the staging pick even matter?
+
+Before investing in a better staging pick, validate empirically whether it matters:
+
+- **The test:** load several models that fit on a constrained card (e.g. 8 GB),
+  run a fixed test set of (use-case → expected best model) judgment tasks through
+  each, and see whether they **converge** on the same final pick.
+- **Why:** it validates against *our actual use case* (the interview), not generic
+  benchmarks, and it is offline + local (fits the ethos).
+- **Interpretation:** if the 4B and 8B models agree → the staging pick is
+  low-stakes and "good enough" is fine. If they diverge → staging-model quality
+  matters, and we invest (better pick / external data per §4.4).
+
+This answers "is our good-enough approach most of the way there?" with **evidence,
+not opinion**. Tracked in TODO.md; run on the test machine.
+
 ---
 
 ## 5. Model picker — current state and direction
@@ -218,5 +261,24 @@ with:
 - [ ] §6 — Stage 1 is interview → research → judge → propose → confirm, with a
       recorded criteria file as the single source of truth.
 - [ ] §7 — all hard safety rules intact.
+- [ ] §9 — Stage 2 integrations are proposed, confirmed, and bounded; never autonomous.
 
 If a change would violate one of these, stop and reconcile first.
+
+---
+
+## 9. Stage 2 — confirmed integrations & self-setup (future direction, not yet designed)
+
+After Stage 1 selects and deploys the model, there is a natural extension: the
+selected AI helps set up the rest of the stack the interview revealed the user
+wants. But it must be **bounded and confirmed, never autonomous**:
+
+- **Scope:** connection points, integrations (e.g. Hermes email access, which
+  needs credentials/OAuth), service config — anything the interview surfaced.
+- **Guardrails (same as everything else):** propose → confirm → reviewable →
+  never silent or autonomous. Email/credential flows are sensitive; each
+  integration is a separate confirmed step (like `deploy-final.sh`).
+- **Why bounded:** open-ended "the AI completes its own setup" is exactly where
+  drift and safety risk creep in. The drift guard stays the user.
+- **Status:** future direction. Design it *after* Stage 1 (interview + selection)
+  is solid. Tracked in TODO.md.

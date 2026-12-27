@@ -66,6 +66,8 @@ its reasoning quality is what makes the whole selection reliable.
       default picker excludes — e.g. vision/VL models only when `CAP_VISION=1`.
 - [ ] **Hermes question.** Record `HERMES_WANTED`; the actual Hermes install is a
       separate, offered step — never silent.
+- [ ] **Design the interview questions + answer set** (`INTERVIEW.md`) for review
+      before implementing — the user wants to get this right.
 
 ## 3. The picker stays a tool, not the judge (DESIGN.md §3)
 
@@ -80,6 +82,9 @@ its reasoning quality is what makes the whole selection reliable.
 - [ ] Field-test the Stage 1 interview flow end-to-end (interview → criteria →
       research → judge → propose → confirm → deploy-final.sh).
 - [ ] Re-verify the anti-drift checklist in DESIGN.md §8 after each change.
+- [ ] **Run the test-set convergence validation (DESIGN.md §4.5):** load several
+      models that fit on an 8 GB card, run a fixed interview-judgment test set
+      through each, see whether they converge on the same model.
 
 ## 5. Docs (anti-drift) — status
 
@@ -87,4 +92,20 @@ its reasoning quality is what makes the whole selection reliable.
 - [x] `README.md` — aligned (direction notes + DESIGN.md pointer).
 - [x] `WORKFLOWS.md` — aligned (direction notes + DESIGN.md pointer).
 - [x] `stage1-architect-prompt.md` — direction header added.
-- [ ] Keep all four in sync as the picker / Stage 1 change.
+- [ ] `INTERVIEW.md` — interview design (questions, answers, criteria, judge logic) — **for review**.
+- [ ] Keep all docs in sync as the picker / Stage 1 change.
+
+---
+
+## 6. External ranking data (optional enrichment) — DESIGN.md §4.4
+
+- [ ] **Vendor a collated ranking snapshot** (Artificial Analysis capability +
+      hardware-fit/speed table) as a static file, refreshed periodically, with
+      **offline fallback to the name-based proxy**. Never a hard live dependency.
+- [ ] Decide whether it's worth it **after** the §4.5 convergence validation.
+
+## 7. Stage 2 — confirmed integrations & self-setup (future) — DESIGN.md §9
+
+- [ ] **Design Stage 2** *after* Stage 1 is solid: the selected AI offers to set
+      up integrations the interview revealed (e.g. Hermes email access). Bounded:
+      propose → confirm → reviewable; never autonomous.
