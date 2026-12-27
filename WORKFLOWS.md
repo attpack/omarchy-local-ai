@@ -41,7 +41,8 @@ After one run of the installer, a fresh Omarchy machine should have:
    model by default (Pi: `models.json` + `settings.json`; Hermes: `config.yaml`).
 5. **Restore point #2** — a checkpoint of the known-good configured state.
 
-Then Stage 1 (the agent audit) and `deploy-final.sh` remain optional refinements.
+Then the installer hands off to Stage 1 (the agent interview), which proposes the
+final model; `deploy-final.sh` is applied only after you confirm and run it.
 
 ---
 
@@ -85,11 +86,12 @@ installer covers it:
    ```
    (Use the model name Stage 0 selected — it is in `state.env` as
    `ACTIVE_MODEL`, aliased to `omarchy-coding`.)
-6. Run Stage 1: `pi "$(cat ~/.local/state/omarchy-local-ai/stage1-architect-prompt.md)"`
-   It interviews you, researches the machine, judges the best model, and writes
-   `deploy-final.sh` (never runs anything itself; it waits for your confirmation).
-   *Direction (DESIGN.md §6): the audit is becoming a full interview → research →
-   judge → propose → confirm flow with a recorded criteria file.*
+6. **Stage 1 starts automatically** — the installer hands off to it (no stall
+   between stages). It interviews you, researches the machine, judges the best
+   model, records `criteria.env`, and proposes with explicit reasoning — waiting
+   for your confirmation before writing `deploy-final.sh` (it never runs anything
+   itself). *Not in an interactive terminal? Run it yourself:
+   `pi "$(cat ~/.local/state/omarchy-local-ai/stage1-architect-prompt.md)"`.*
 7. Lint with `check-deploy`, review, run `deploy-final.sh` yourself.
    `deploy-final.sh` creates the `omarchy-llm.service` systemd user unit so
    the server survives reboots from then on.

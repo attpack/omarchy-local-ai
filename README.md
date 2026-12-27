@@ -32,14 +32,16 @@ see [WORKFLOWS.md](WORKFLOWS.md).
 
 ## After installing — what to do next
 
-The one-liner above installs the repo **and runs Stage 0 for you** (GPU
-detection, model pick + download, harness configuration, two restore points).
-When it finishes it prints the exact next command. In short:
+The one-liner above installs the repo, **runs Stage 0 for you** (GPU detection,
+model pick + download, harness configuration, two restore points), and then
+**automatically starts Stage 1** — it never stalls between stages. In short:
 
-1. **Run Stage 1** — the local AI **interviews you**, researches the machine, judges
-   the best model for your use case, and writes a reviewable `deploy-final.sh` (it
-   never runs anything itself, and it waits for your confirmation before changing
-   anything):
+1. **Stage 1 starts on its own** — the local AI **interviews you** about what you
+   need, researches the machine, judges the best model for your use case, and
+   writes a reviewable `deploy-final.sh` (it never runs anything itself, and it
+   waits for your confirmation before changing anything).
+
+   Not in an interactive terminal, so it couldn't auto-start? Run it yourself:
 
    ```bash
    pi "$(cat ~/.local/state/omarchy-local-ai/stage1-architect-prompt.md)"
@@ -71,7 +73,8 @@ this list is the complete picture (and the path for a manual git clone).
    8. **Restore point #2** — checkpoint of the known-good configured state
 
    Safe to re-run: Stage 1 progress is preserved.
-3. Run Stage 1 — Stage 0 prints the exact command, e.g.:
+3. Stage 1 — `install.sh` starts it automatically after Stage 0 (interactive
+   tty). Manual clone or no tty? Run it yourself:
    `pi "$(cat ~/.local/state/omarchy-local-ai/stage1-architect-prompt.md)"`
 4. If Stage 1 recommends a swap (capped at 1 swap, preserved across re-runs), approve it, restart Lemonade, and re-run the prompt once.
 5. Lint the generated script: `check-deploy`
