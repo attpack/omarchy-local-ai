@@ -50,9 +50,11 @@ its reasoning quality is what makes the whole selection reliable.
 
 ## 2. Stage 1 — interview → research → judge → propose → confirm (DESIGN.md §6)
 
-- [ ] **Rework `stage1-architect-prompt.md`** from a pure audit into the interview
-      flow: interview the user → record criteria → research the machine → judge →
-      propose with explicit reasoning → **wait for confirmation** → deploy.
+- [x] **Rework `stage1-architect-prompt.md`** from a pure audit into the interview
+      flow — **done.** It now runs interview → record (`criteria.env`) → research →
+      judge → propose → confirm → deploy (DESIGN.md §6). The picker is a tool it
+      calls; hardware fit is the hard floor; the user confirms before any swap or
+      `deploy-final.sh`.
 - [ ] **Criteria file** (`~/.local/state/omarchy-local-ai/criteria.env`) as the
       single source of truth: `PRESET` (coding / creativity / desktop help /
       general), `CAP_TOOLCALL` (default on), `CAP_VISION`, `CAP_LONG_CONTEXT`,
@@ -66,8 +68,13 @@ its reasoning quality is what makes the whole selection reliable.
       default picker excludes — e.g. vision/VL models only when `CAP_VISION=1`.
 - [ ] **Hermes question.** Record `HERMES_WANTED`; the actual Hermes install is a
       separate, offered step — never silent.
-- [ ] **Design the interview questions + answer set** (`INTERVIEW.md`) for review
-      before implementing — the user wants to get this right.
+- [x] **Design the interview questions + answer set** (`INTERVIEW.md`) — **done,
+      design locked.** 4 questions + confirm; the 8 open questions are resolved (see
+      INTERVIEW.md "Resolved decisions"): speech → Stage 2; `mixed` → no family
+      bias; `quality` → relax headroom but keep a margin; vision → full switch to
+      VL models weighted by `PRESET`; hardware-tailored options; 4+1 count; keep it
+      simple (no expert mode); `CAP_REASONING` opt-in but reasoning generally
+      favoured.
 
 ## 3. The picker stays a tool, not the judge (DESIGN.md §3)
 
@@ -99,7 +106,7 @@ its reasoning quality is what makes the whole selection reliable.
 - [x] `README.md` — aligned (direction notes + DESIGN.md pointer).
 - [x] `WORKFLOWS.md` — aligned (direction notes + DESIGN.md pointer).
 - [x] `stage1-architect-prompt.md` — direction header added.
-- [ ] `INTERVIEW.md` — interview design (questions, answers, criteria, judge logic) — **for review**.
+- [x] `INTERVIEW.md` — interview design (questions, answers, criteria, judge logic) — **locked & folded into `stage1-architect-prompt.md`**.
 - [ ] Keep all docs in sync as the picker / Stage 1 change.
 
 ---

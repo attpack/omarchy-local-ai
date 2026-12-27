@@ -1,9 +1,9 @@
 # Interview design — "what a good model for me and my system looks like"
 
-> **Status: FOR REVIEW.** This is the *design* for the Stage 1 interview, not the
-> implementation. [DESIGN.md](DESIGN.md) §6 is the high-level flow; this doc is the
-> detailed question/answer design. Once you steer the open questions at the bottom,
-> this folds into `stage1-architect-prompt.md`.
+> **Status: DESIGN LOCKED.** The open questions are resolved (see "Resolved
+> decisions" below), and this has folded into `stage1-architect-prompt.md`, which
+> now implements the interview → research → judge → propose → confirm flow.
+> [DESIGN.md](DESIGN.md) §6 remains the high-level source of truth.
 
 ---
 
@@ -178,37 +178,43 @@ everything**:
 
 ---
 
-## Open questions (for your review)
+## Resolved decisions (locked for implementation)
 
-These are the design decisions I want your steer on before implementing:
+The design questions below were resolved with sensible defaults so the interview can
+be implemented. Each is recorded so the reasoning is visible and can be overturned
+later. These decisions are reflected in `stage1-architect-prompt.md` (Step 3, Judge).
 
-1. **Speech — chat model or Stage 2?** I lean **Stage 2** (Superwhisper handles
-   STT; TTS is a separate model). So `CAP_SPEECH=1` flags an integration, not a
-   chat-model requirement. Agree?
-2. **`mixed` preset — how much family bias to drop?** If the user picks "a bit of
-   everything," should the AI drop all family preferences and lean purely on
-   capabilities + speed/quality?
-3. **How aggressively should `quality` relax the headroom penalty?** This is the
-   scoring-balance finding. Should "best quality" let a ~90%-fill model win, or
-   still keep a safety margin?
-4. **Vision — full switch or secondary?** When `CAP_VISION=1`, switch entirely to
-   a vision model, or keep a strong coder/chat model and add vision as secondary?
-   (Vision models are often worse at coding.)
-5. **Hardware-tailored questions?** Should the interview skip/tailor infeasible
-   options (e.g. don't offer long-context on an 8 GB card that can't fit it)? I
-   lean **yes** — report hardware, tailor. But it adds complexity.
-6. **Question count.** Is 4 questions + confirm right, or too many / too few?
-7. **Power-user mode.** Granular questions for experts (exact context size, quant
-   preference, model family), or keep it simple for everyone? I lean **keep it
-   simple** — the AI can go deeper in follow-up if the user wants.
-8. **`CAP_REASONING` — question or always-on?** Reasoning is almost always wanted
-   for a coding/OS agent. Keep it as an opt-in capability, or always-on (and let
-   `PREFERENCE=speed` be the way to opt out)?
+1. **Speech → Stage 2 integration, not a chat-model requirement.** `CAP_SPEECH=1`
+   flags an integration (Superwhisper for STT; a separate TTS model), never a
+   requirement on the chat model. It is not forced into the chat pick.
+2. **`mixed` preset → drop family bias entirely.** "A bit of everything" means no
+   single-family preference; lean purely on capabilities + `PREFERENCE` + hardware
+   bounds.
+3. **`quality` relaxes the headroom penalty but keeps a safety margin.** "Best
+   quality" allows a higher fill (the >85% penalty softens), but the KV cache must
+   still fit and the model must never exceed `fit_budget`. A judgement guideline,
+   not a rigid rule — hardware is the hard floor. (This is the scoring-balance
+   finding from the re-examination.)
+4. **Vision → full switch to vision-capable models, weighted by `PRESET`.** When
+   `CAP_VISION=1`, vision is a hard requirement, so the pick moves to a vision-capable
+   (VL) model; among those, prefer the best `PRESET` fit (vision models are often
+   weaker at coding, so that is weighed).
+5. **Hardware-tailored questions → yes, tailor.** Report the hardware and offer only
+   feasible options (caveat or hide what cannot fit). Keep it simple — tailoring
+   filters options; it does not add questions.
+6. **Question count → 4 questions + confirm is right.** It stays short; no more.
+7. **Power-user mode → keep it simple for everyone.** No granular expert questions in
+   the interview; the AI can go deeper in follow-up if the user wants.
+8. **`CAP_REASONING` → stays an opt-in Q2 option (default off), but reasoning is
+   generally favoured.** Reasoning quality is favoured for coding/desktop regardless
+   (newest generation, larger MoE); `CAP_REASONING=1` strengthens that, and
+   `PREFERENCE=speed` is the explicit tradeoff against it. Keeps user agency while
+   staying aligned with the reasoning-first direction (DESIGN.md §4.2).
 
 ---
 
 ## Next step
 
-Once you've steered the open questions, this folds into
-`stage1-architect-prompt.md` (the interview shape), and we field-test it on the
-test machine.
+The interview shape now lives in `stage1-architect-prompt.md` (Step 1). Next:
+field-test the flow end-to-end on the test machine (interview → `criteria.env` →
+research → judge → propose → confirm → `deploy-final.sh`).
