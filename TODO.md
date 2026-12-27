@@ -82,9 +82,16 @@ its reasoning quality is what makes the whole selection reliable.
 - [ ] Field-test the Stage 1 interview flow end-to-end (interview → criteria →
       research → judge → propose → confirm → deploy-final.sh).
 - [ ] Re-verify the anti-drift checklist in DESIGN.md §8 after each change.
-- [ ] **Run the test-set convergence validation (DESIGN.md §4.5):** load several
-      models that fit on an 8 GB card, run a fixed interview-judgment test set
-      through each, see whether they converge on the same model.
+- [x] **Run the test-set convergence validation (DESIGN.md §4.5)** — done on a
+      16 GB RX 9070 (gpt-oss-20b vs Qwen3.5-9B, run in direct + thinking modes).
+      **Finding:** thinking-mode converges 5/6; clear criteria (vision / quality /
+      reasoning / desktop) are low-stakes. The one real divergence is **speed vs
+      quality (S3)**, where the 9B judge misfires (picks the largest model, or
+      over-thinks to no pick) while the 20B judge correctly picks a small fast
+      model. The baseline's quality self-picks were *endorsed* by the independent
+      judge (sound, not bias). → Staging quality matters for nuanced tradeoffs;
+      supports reasoning-first staging (§4.2) and Stage 1 AI (Pi) doing the
+      judging. Details in TEST-SET.md.
 
 ## 5. Docs (anti-drift) — status
 
@@ -103,6 +110,10 @@ its reasoning quality is what makes the whole selection reliable.
       hardware-fit/speed table) as a static file, refreshed periodically, with
       **offline fallback to the name-based proxy**. Never a hard live dependency.
 - [ ] Decide whether it's worth it **after** the §4.5 convergence validation.
+      → Convergence is done (TEST-SET.md): clear criteria converge *without* it;
+      the gap is nuanced tradeoffs (speed), which a hardware-fit/speed snapshot
+      could help, but the bigger lever is Stage 1 AI judgement + user confirm.
+      Revisit if field testing shows staging mis-picks mattering in practice.
 
 ## 7. Stage 2 — confirmed integrations & self-setup (future) — DESIGN.md §9
 
