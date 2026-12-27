@@ -11,6 +11,11 @@ curl -fsSL https://attpack.github.io/omarchy-local-ai/install.sh | bash
 preserves Stage 1 progress across re-runs, and never touches your backups in
 `~/.local/state/omarchy-local-ai/`.
 
+> **Design & direction:** [DESIGN.md](DESIGN.md) is the source of truth for where
+> this project is heading (interview = model selection, the AI as researcher/judge,
+> a staging model biased toward the highest reasoning). [TODO.md](TODO.md) tracks the
+> next steps. If this doc and DESIGN.md ever disagree, DESIGN.md wins — reconcile first.
+
 ---
 
 ## What success looks like on a fresh system
@@ -24,9 +29,14 @@ After one run of the installer, a fresh Omarchy machine should have:
    sweet spot 60–80% of budget, not 100%) rather than "largest that fits".
    It is a *staging default*: Stage 1 does the real fitness research and may
    replace it. Pulled and aliased (`omarchy-coding`).
+   *Direction (DESIGN.md §4): tuned toward the **highest-reasoning** staging model —
+   newest-first as the reasoning proxy (Lemonade exposes no quality scores), with a
+   Pi-sized reserve since the interview runs in Pi (no Hermes cache cost charged).*
 3. **A correctly sized cache** — `CTX_SIZE` in `state.env`, raised to cover the
    harness's fixed prompt budget (measured via `hermes prompt-size` when Hermes
    is present).
+   *Direction: the **staging** model is sized for the Pi-conducted interview, so it
+   is not penalized by the Hermes-scale cache cost (DESIGN.md §4.2).*
 4. **A default harness** — Pi (preferred) or Hermes configured to use the local
    model by default (Pi: `models.json` + `settings.json`; Hermes: `config.yaml`).
 5. **Restore point #2** — a checkpoint of the known-good configured state.
@@ -76,7 +86,10 @@ installer covers it:
    (Use the model name Stage 0 selected — it is in `state.env` as
    `ACTIVE_MODEL`, aliased to `omarchy-coding`.)
 6. Run Stage 1: `pi "$(cat ~/.local/state/omarchy-local-ai/stage1-architect-prompt.md)"`
-   It audits the machine and writes `deploy-final.sh` (never runs anything itself).
+   It interviews you, researches the machine, judges the best model, and writes
+   `deploy-final.sh` (never runs anything itself; it waits for your confirmation).
+   *Direction (DESIGN.md §6): the audit is becoming a full interview → research →
+   judge → propose → confirm flow with a recorded criteria file.*
 7. Lint with `check-deploy`, review, run `deploy-final.sh` yourself.
    `deploy-final.sh` creates the `omarchy-llm.service` systemd user unit so
    the server survives reboots from then on.

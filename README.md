@@ -2,6 +2,12 @@
 
 Two-stage local AI coding and OS-maintenance bootstrap for Omarchy Linux using only built-in rollback tools (`omarchy-snapshot` + local file backups).
 
+> **Design & direction:** [DESIGN.md](DESIGN.md) is the source of truth for where this
+> project is heading — *interview = model selection*, the AI as researcher/judge (not a
+> rigid script), and a staging model biased toward the **highest reasoning**. [TODO.md](TODO.md)
+> tracks the next implementation steps. Read DESIGN.md before changing Stage 0, Stage 1,
+> or the model picker.
+
 ## Quick Install
 
 On a fresh Omarchy system (no login required):
@@ -30,8 +36,10 @@ The one-liner above installs the repo **and runs Stage 0 for you** (GPU
 detection, model pick + download, harness configuration, two restore points).
 When it finishes it prints the exact next command. In short:
 
-1. **Run Stage 1** — the local AI audits the machine and writes a reviewable
-   `deploy-final.sh` (it never runs anything itself):
+1. **Run Stage 1** — the local AI **interviews you**, researches the machine, judges
+   the best model for your use case, and writes a reviewable `deploy-final.sh` (it
+   never runs anything itself, and it waits for your confirmation before changing
+   anything):
 
    ```bash
    pi "$(cat ~/.local/state/omarchy-local-ai/stage1-architect-prompt.md)"
@@ -56,8 +64,8 @@ this list is the complete picture (and the path for a manual git clone).
    1. **Restore point #1** (file backups always; `omarchy-snapshot` offered — needs sudo)
    2. Detects GPU (NVIDIA/AMD/Intel, discrete VRAM / APU GTT / mixed; 8 GB minimum)
    3. Starts the Lemonade server if needed (systemd user unit `lemond`; port from `lemonade config`, default 13305)
-   4. Queries the live catalog and scores candidates — tool-calling family reputation, MoE active params, quant quality, and fit headroom (sweet spot 60–80% of budget, not 100%; flagship-first above 32 GB) — then pulls + aliases the best staging default (`omarchy-coding`)
-   5. Sizes the context cache (`CTX_SIZE` in `state.env`), raised to cover the harness's fixed prompt budget when Hermes is present
+   4. Queries the live catalog and scores candidates — tool-calling family reputation, MoE active params, quant quality, and fit headroom (sweet spot 60–80% of budget, not 100%; flagship-first above 32 GB) — then pulls + aliases the best staging default (`omarchy-coding`). *Direction (DESIGN.md §4): the staging pick is being tuned toward the **highest-reasoning** model — newest-first as the reasoning proxy, with a Pi-sized reserve (the interview runs in Pi, so the Hermes cache cost is not charged to the staging model).*
+   5. Sizes the context cache (`CTX_SIZE` in `state.env`), raised to cover the harness's fixed prompt budget when Hermes is present. *Direction: the **staging** model is sized for the Pi-conducted interview, so it is not penalized by the Hermes-scale cache cost (DESIGN.md §4.2).*
    6. **Sets the default harness** — Pi (preferred) or Hermes configured to use the local model (configs backed up first)
    7. Writes `state.env` + `environment.d/ai.conf`, copies the Stage 1 prompt
    8. **Restore point #2** — checkpoint of the known-good configured state

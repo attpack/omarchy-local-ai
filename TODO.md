@@ -1,0 +1,78 @@
+# TODO — next implementation steps
+
+Captured so the direction in [DESIGN.md](DESIGN.md) is not lost and nothing drifts.
+Ordered by priority. **DESIGN.md is the source of truth**; if a step below conflicts
+with it, reconcile with DESIGN.md first.
+
+---
+
+## 1. Staging model — bias toward the highest reasoning (DESIGN.md §4)
+
+The staging model runs the Stage 1 interview + research + judgement (in **Pi**), so
+its reasoning quality is what makes the whole selection reliable.
+
+- [ ] **Pi-sized reserve (forget the Hermes cache cost).** The current reserve
+      (≈25%, min 4 GB) is partly justified by **Hermes's** huge default context and
+      big fixed prompt budget. But the interview runs in **Pi**, which is far
+      lighter. So the *staging* model's budget should not subtract Hermes-scale
+      cache/prompt costs. Concretely:
+      - do **not** apply the `HARNESS_MIN_CTX` (Hermes `prompt-size`) bump to the
+        **staging** model's context sizing; and
+      - consider a smaller staging reserve so a larger, higher-reasoning model
+        fits (e.g. a 16 GB card could reach Qwen3-14B / a 30B-A3B MoE instead of
+        settling for ~9B).
+      - **Test the tradeoff on the test machine** (16 GB RX 9070): confirm the
+        larger model still leaves real KV-cache headroom and does not thrash.
+      - The *final* model (chosen in Stage 1) may still be Hermes-scale; Stage 1
+        sizes its context then. This relaxation is for the **staging** pick only.
+- [ ] **Make newest-first / reasoning an explicit primary signal.** Lemonade
+      exposes **no quality/reasoning scores** (only name/size/recipe), so recency
+      is the best proxy. The family scores already encode generations
+      (Qwen4 > Qwen3.8 > Qwen3.5 > Qwen3 …), so newest-first is *partly* in place —
+      but it is currently framed as "tool-calling reputation". Reframe/elevate it
+      as the deliberate **reasoning proxy** for the staging role, and keep the
+      MoE-active-params and size-within-headroom signals as tiebreaks.
+- [ ] **Keep the hard bounds.** Reasoning-first is *not* "largest that fits"
+      again: retain the ≥3B quality floor, fit-with-headroom, loopback-only, and
+      the 1-swap cap downstream.
+
+## 2. Stage 1 — interview → research → judge → propose → confirm (DESIGN.md §6)
+
+- [ ] **Rework `stage1-architect-prompt.md`** from a pure audit into the interview
+      flow: interview the user → record criteria → research the machine → judge →
+      propose with explicit reasoning → **wait for confirmation** → deploy.
+- [ ] **Criteria file** (`~/.local/state/omarchy-local-ai/criteria.env`) as the
+      single source of truth: `PRESET` (coding / creativity / desktop help /
+      general), `CAP_TOOLCALL` (default on), `CAP_VISION`, `CAP_LONG_CONTEXT`,
+      `CAP_SPEECH`, `HERMES_WANTED`. The picker/selection reads *this*, never the
+      transcript.
+- [ ] **Anti-drift guard = the user, not a script.** The AI's pick is a *proposal*
+      with explicit reasoning that the user confirms. Incidental questions
+      ("can it see images?") are answered but do **not** enter the criteria unless
+      the user explicitly selects them.
+- [ ] **Capability unlocking.** The selection may unlock capability classes the
+      default picker excludes — e.g. vision/VL models only when `CAP_VISION=1`.
+- [ ] **Hermes question.** Record `HERMES_WANTED`; the actual Hermes install is a
+      separate, offered step — never silent.
+
+## 3. The picker stays a tool, not the judge (DESIGN.md §3)
+
+- [ ] Ensure the Stage 1 AI *calls* the picker for candidates + fit numbers, but
+      makes the final decision itself (real research + in-the-moment judgement).
+      Do **not** let a rigid script become the final decision-maker.
+
+## 4. Testing & validation
+
+- [ ] Validate the staging-model changes on the test machine (16 GB RX 9070):
+      confirm it picks a higher-reasoning model and still fits with headroom.
+- [ ] Field-test the Stage 1 interview flow end-to-end (interview → criteria →
+      research → judge → propose → confirm → deploy-final.sh).
+- [ ] Re-verify the anti-drift checklist in DESIGN.md §8 after each change.
+
+## 5. Docs (anti-drift) — status
+
+- [x] `DESIGN.md` — north star / source of truth.
+- [x] `README.md` — aligned (direction notes + DESIGN.md pointer).
+- [x] `WORKFLOWS.md` — aligned (direction notes + DESIGN.md pointer).
+- [x] `stage1-architect-prompt.md` — direction header added.
+- [ ] Keep all four in sync as the picker / Stage 1 change.
