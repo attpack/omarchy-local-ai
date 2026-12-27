@@ -35,6 +35,18 @@ its reasoning quality is what makes the whole selection reliable.
 - [ ] **Keep the hard bounds.** Reasoning-first is *not* "largest that fits"
       again: retain the ≥3B quality floor, fit-with-headroom, loopback-only, and
       the 1-swap cap downstream.
+- [ ] **Finding (from the re-examination):** on a 16 GB card, freeing the Hermes
+      reserve (12→13 GB budget) does **not** change the staging pick —
+      gpt-oss-20b-mxfp4 (12.10 GB) still loses to Qwen3.5-9B because the
+      >85%-fill headroom penalty (-8) and name-based scoring (no MoE-active/quant
+      bonus for gpt-oss, whose name hides its 3.6B active) sink it. So the binding
+      constraint for "highest reasoning" is the **scoring balance** (headroom
+      penalty vs. capability signal), not just the reserve. Biasing toward reasoning
+      means the headroom penalty must yield to a capability signal for models that
+      still fit with KV reserve — but that trades away KV headroom on unknown
+      hardware, so it needs testing and is likely a **Stage-1-AI judgment call**
+      rather than a rigid script rule. Also: name-based scoring systematically
+      underestimates models whose names hide MoE-active/quant (e.g. gpt-oss).
 
 ## 2. Stage 1 — interview → research → judge → propose → confirm (DESIGN.md §6)
 
