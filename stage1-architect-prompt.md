@@ -107,16 +107,23 @@ pick.
    - `vulkaninfo --summary` (if present)
    - `/sys/class/drm/card*/device/mem_info_*` and `dmesg | grep -iE 'gtt|vram|amdgpu'` (if readable)
    - `df -h` and `free -h`.
-3. Query the **live** catalog, and note the metadata split: `lemonade list` covers
-   the whole catalog (90+ models) but gives only name/size/recipe — **no capability
-   labels**. Capability labels (vision / tool-calling / reasoning) and mmproj
-   checkpoints come from `"$ENDPOINT/models"`, but **only for models already
-   downloaded** — so a candidate's true capabilities are revealed once the fitness
-   check below pulls it. **Judge capabilities from labels, never from names alone:**
-   name hints (`-VL`/`-Vision`) only *locate* dedicated-vision candidates to check,
-   and a model without them can still be vision-capable (`Qwen3.5-9B` has a
-   `vision` label + mmproj). You may call the picker for candidates + fit numbers,
-   but treat its output as input to your judgement, not as the answer.
+3. Query the **live** catalog, keeping outputs small — never dump the whole catalog
+   or a web page into context (it overflows your window and gets compacted):
+   - **Candidates:** filter to what fits, e.g. (substitute your fit budget —
+     `USABLE_GB` minus reserve; a 16 GB card → 12):
+     `lemonade list | awk '$4=="llamacpp" && $3+0<=12'`. Gives name/size/recipe
+     only — no capability labels.
+   - **Capability labels** (vision / tool-calling / reasoning) + mmproj checkpoints
+     come from the JSON `"$ENDPOINT/models"`. **`ENDPOINT` already ends in `/v1`**
+     (e.g. `http://127.0.0.1:13305/v1`), so use it verbatim → `.../v1/models`. It
+     lists only **already-downloaded** models, so a candidate's capabilities are
+     revealed once the fitness check below pulls it. **Never curl `/models` without
+     the `/v1`** — that returns the Lemonade web UI's HTML (huge, useless), not JSON.
+   - **Judge capabilities from labels, never names alone:** `-VL`/`-Vision` only
+     *locate* dedicated-vision candidates; a non-`-VL` model can still be
+     vision-capable (`Qwen3.5-9B` has a `vision` label + mmproj).
+   You may call the picker for candidates + fit numbers, but treat its output as
+   input to your judgement, not as the answer.
 4. **Fitness-check the top candidates that match the criteria** (in
    `/tmp/omarchy-ai-audit`): tool-call adherence (valid JSON arguments matching a
    schema, no markdown-prose leakage), scratch diff accuracy (generate + apply a
@@ -136,8 +143,14 @@ Attention, `--cache-reuse`, and quantization matched to memory (`Q4_K_XL` and up
 ### Step 3 — Judge (you decide; hardware bounds)
 
 Weigh `criteria.env` + measured hardware + candidate fitness checks and pick the
-single best fit. This is guidance, not a rigid formula — **hardware fit is the hard
-floor**:
+single best fit. This is guidance, not a rigid formula — hardware fit is the hard
+floor.
+
+**Hard bounds — never violate, even for `PREFERENCE=speed`:** ≥3B-parameter quality
+floor (exclude 0.6B/0.8B/2B toys); fit within `fit_budget` with KV headroom;
+`llamacpp` recipe only. **Reason concisely:** shortlist the 3–5 candidates that
+actually meet the criteria, weigh them, and propose **one** — do not walk through
+the whole catalog (long outputs get truncated before you reach a proposal).
 
 - **`PRESET`.** `coding` → favour coder families (Qwen3-Coder, Devstral) +
   reasoning. `general`/`creative` → favour general/reasoning families (Qwen4,
