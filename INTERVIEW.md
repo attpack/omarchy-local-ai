@@ -121,6 +121,13 @@ The user confirms or corrects. **Only confirmed criteria are written to
 `criteria.env`.** Incidental questions during the interview ("can it see images?")
 are answered but do **not** enter the criteria unless the user selects them.
 
+> **Deferred (recorded so it's not forgotten):** a future lightweight question —
+> *"Are you a gamer, and do you want the AI to step aside during gaming
+> sessions?"* — may be added to set a flag for the **Stage 2 gaming-unload
+> mechanism** (unload the model while gaming, reload after). It does **not** drive
+> model selection. The mechanism is designed after the final model is established
+> (DESIGN.md §9).
+
 ---
 
 ## The criteria file (`criteria.env`)

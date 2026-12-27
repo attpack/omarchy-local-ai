@@ -280,5 +280,11 @@ wants. But it must be **bounded and confirmed, never autonomous**:
   integration is a separate confirmed step (like `deploy-final.sh`).
 - **Why bounded:** open-ended "the AI completes its own setup" is exactly where
   drift and safety risk creep in. The drift guard stays the user.
+- **Gaming-session unload (recorded so it's not forgotten):** if the user is a
+  gamer and wants the AI to step aside during gaming sessions, provide a mechanism
+  to **unload the model while gaming** (free GPU/memory) and **reload after** —
+  e.g. detect a gaming session, stop/unload the Lemonade model, reload when done.
+  This is a Stage 2 system integration, **not** a model-selection input: it should
+  not change the model pick. Design it after the final model is established.
 - **Status:** future direction. Design it *after* Stage 1 (interview + selection)
   is solid. Tracked in TODO.md.

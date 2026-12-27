@@ -109,3 +109,8 @@ its reasoning quality is what makes the whole selection reliable.
 - [ ] **Design Stage 2** *after* Stage 1 is solid: the selected AI offers to set
       up integrations the interview revealed (e.g. Hermes email access). Bounded:
       propose → confirm → reviewable; never autonomous.
+- [ ] **Gaming-session unload (recorded so it's not forgotten):** the interview may
+      ask "are you a gamer / want the AI to step aside during gaming?"; if yes,
+      provide a mechanism to **unload the model during gaming** (free GPU/RAM) and
+      **reload after**. Stage 2 system integration; design after the final model is
+      established. Does **not** affect model selection.
