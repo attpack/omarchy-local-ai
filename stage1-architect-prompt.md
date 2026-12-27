@@ -92,6 +92,11 @@ transcript. `CAP_SPEECH=1` flags a **Stage 2** integration (Superwhisper STT / a
 separate TTS model), not a chat-model requirement — do not force it into the chat
 pick.
 
+> **Parsing rule (field-tested):** the schema uses inline comments for readability.
+> Consumers MUST `source` this file (`set -a; . criteria.env; set +a`), never
+> `grep`/`cut` it — a naive `cut -d= -f2` would capture the trailing comment. If a
+> non-bash consumer ever needs it, emit a comment-free variant alongside.
+
 ### Step 2 — Research (ground judgement in measured facts)
 
 1. Read `state.env` (`STAGE1_SWAPS`, `MAX_SWAPS`, `GPU_MODE`, `USABLE_GB`, `TIER`,
@@ -102,9 +107,16 @@ pick.
    - `vulkaninfo --summary` (if present)
    - `/sys/class/drm/card*/device/mem_info_*` and `dmesg | grep -iE 'gtt|vram|amdgpu'` (if readable)
    - `df -h` and `free -h`.
-3. Query the **live** catalog (`lemonade list` — name/size/recipe). You may call the
-   picker for candidates + fit numbers, but treat its output as input to your
-   judgement, not as the answer.
+3. Query the **live** catalog, and note the metadata split: `lemonade list` covers
+   the whole catalog (90+ models) but gives only name/size/recipe — **no capability
+   labels**. Capability labels (vision / tool-calling / reasoning) and mmproj
+   checkpoints come from `"$ENDPOINT/models"`, but **only for models already
+   downloaded** — so a candidate's true capabilities are revealed once the fitness
+   check below pulls it. **Judge capabilities from labels, never from names alone:**
+   name hints (`-VL`/`-Vision`) only *locate* dedicated-vision candidates to check,
+   and a model without them can still be vision-capable (`Qwen3.5-9B` has a
+   `vision` label + mmproj). You may call the picker for candidates + fit numbers,
+   but treat its output as input to your judgement, not as the answer.
 4. **Fitness-check the top candidates that match the criteria** (in
    `/tmp/omarchy-ai-audit`): tool-call adherence (valid JSON arguments matching a
    schema, no markdown-prose leakage), scratch diff accuracy (generate + apply a
@@ -132,9 +144,13 @@ floor**:
   Qwen3.5, gpt-oss). `desktop` → favour tool-calling + general. `mixed` → no
   family bias; lean on capabilities + `PREFERENCE`.
 - **`CAP_TOOLCALL=1`.** Require tool-calling (most modern models have it).
-- **`CAP_VISION=1`.** Vision is a hard requirement → switch to vision-capable (VL)
-  models, but among those prefer the best `PRESET` fit (vision models are often
-  weaker at coding, so weigh that).
+- **`CAP_VISION=1`.** Vision is a hard requirement → switch to a genuinely
+  vision-capable model, but among those prefer the best `PRESET` fit (vision models
+  are often weaker at coding, so weigh that). **Verify vision from the catalog
+  labels / mmproj checkpoint, not the name** — `-VL` is not the only vision model,
+  and a non-`-VL` model (e.g. `Qwen3.5-9B`) may already be vision-capable *and*
+  stronger at your `PRESET`. Prefer the candidate with the best `PRESET` fit among
+  those that are actually vision-capable.
 - **`CAP_LONG_CONTEXT=1`.** Favour large-context models; size the KV cache for long
   context (this may force a smaller model to fit the cache).
 - **`CAP_REASONING=1`.** Strengthen the favour of reasoning models (newest

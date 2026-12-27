@@ -86,8 +86,13 @@ its reasoning quality is what makes the whole selection reliable.
 
 - [ ] Validate the staging-model changes on the test machine (16 GB RX 9070):
       confirm it picks a higher-reasoning model and still fits with headroom.
-- [ ] Field-test the Stage 1 interview flow end-to-end (interview → criteria →
-      research → judge → propose → confirm → deploy-final.sh).
+- [x] Field-test the Stage 1 interview flow on the test machine — **ran** scenario
+      coding+vision+quality+Pi: Phase 0 → criteria.env → research → fitness check →
+      judge → propose all worked. **Fixed two issues found:** (A) criteria.env
+      inline comments break `grep|cut` → prompt now mandates `source`; (B) capability
+      detection by name is wrong (`Qwen3.5-9B` is vision-capable via label+mmproj,
+      no `-VL`) → prompt now directs label-based detection (pull-to-reveal; labels
+      only exist for downloaded models). `deploy-final.sh` step not yet exercised.
 - [ ] Re-verify the anti-drift checklist in DESIGN.md §8 after each change.
 - [x] **Run the test-set convergence validation (DESIGN.md §4.5)** — done on a
       16 GB RX 9070 (gpt-oss-20b vs Qwen3.5-9B, run in direct + thinking modes).
