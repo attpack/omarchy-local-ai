@@ -8,6 +8,17 @@
 
 ---
 
+> **Direction update (2026-12-28): pivoted to Route 2 — "AI decides, scripts do."**
+> See [app_goals.md](app_goals.md) for the current direction and rationale. The AI now
+> makes exactly one judgment call — *which model fits this hardware and user* — and
+> scripts own every mechanical step (files, config, service, endpoint, deploy script).
+> Two field runthroughs showed the Route 1 "AI as full architect" flow below is not
+> reliable on a small staging model under context compaction: it hand-wrote the deploy
+> script, wrote it to the wrong path, offered to execute it, and skipped `criteria.env`.
+> The sections below are kept as the rationale and history for *why* the model decision
+> matters, and will be revised as Route 2 lands. **Where this doc and app_goals.md
+> disagree, app_goals.md is the current direction.**
+
 ## 1. Vision
 
 A **no-accounts, no-login** local AI bootstrap for Omarchy Linux, delivered as

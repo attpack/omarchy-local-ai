@@ -4,6 +4,55 @@ Captured so the direction in [DESIGN.md](DESIGN.md) is not lost and nothing drif
 Ordered by priority. **DESIGN.md is the source of truth**; if a step below conflicts
 with it, reconcile with DESIGN.md first.
 
+> **CURRENT DIRECTION (2026-12-28): Route 2 — "AI decides, scripts do."** Full
+> rationale in [app_goals.md](app_goals.md). The Route 1 sections below (§1–§7) are
+> kept as history/rationale and are **superseded** by the Route 2 plan in §0.
+
+---
+
+## 0. Route 2 — AI decides, scripts do (current plan)
+
+**Principle:** the AI makes exactly one decision — *which model* — and scripts do all
+the mechanics. "AI = the decision. Scripts = the work. Any mechanism that is efficient
+and reliable."
+
+### Design decisions (settled)
+- **Harness is an explicit user choice** (Pi or Hermes) at install time, replacing
+  Stage 0's auto-detect.
+- **Stage 0 still loads the best-fit model** (the picker — "newest that fits").
+- **The AI's only job:** a short prompt that asks 2–4 onboarding questions (use case,
+  speed-vs-quality, vision/long-context), reads hardware (`state.env`) + the live
+  catalog (`lemonade list`), and decides **keep-or-swap** (swap capped at 1). It
+  records the decision by calling a helper — it never hand-writes files.
+- **Scripts apply the decision:** swap the model if needed, configure the OS (service,
+  helpers, env, endpoint), and emit `deploy-final.sh` via `make-deploy`.
+- **User confirms** and runs the deploy (unchanged).
+
+### Open design point (decide during implementation)
+- Does `apply` *generate* `deploy-final.sh` for the user to run (current safety model),
+  or *apply directly* after confirmation (more seamless, still reversible via
+  snapshot/backups)? Leaning: generate + user runs, to keep the human in the loop.
+
+### Implementation steps
+- [ ] Harness-choice prompt (Pi / Hermes) in `stage0-bootstrap.sh` / `install.sh`.
+- [ ] `stage1-decision-prompt.md` — the short (~1–2 KB) AI decision prompt: onboarding
+      Q&A → keep/swap → call `omarchy-local-ai decide`.
+- [ ] `decide` helper (script): records `criteria.env` + `model-decision.env` from the
+      AI's call (the AI never writes these by hand).
+- [ ] `apply` helper (script): reads the decision → swap if needed → OS config →
+      `make-deploy` → `deploy-final.sh`.
+- [ ] Rewire the `install.sh` auto-chain: Stage 0 → decision prompt (Pi/Hermes) → apply.
+- [ ] Retire `stage1-architect-prompt.md` (Route 1) once Route 2 is proven.
+- [ ] Revise `DESIGN.md` §6 (Stage 1) to Route 2 after implementation.
+- [ ] Full Route 2 runthrough on testpc.
+- [ ] Fix the `SKIP_UPDATE_CHECK=1 curl … | bash` docs bug (the env var binds to curl,
+      not bash) in README + index.html + the install.sh hint.
+
+### Superseded (Route 1) — kept for history
+§1–§7 below describe the Route 1 "AI as full architect" approach. They remain useful as
+rationale (especially §1 staging-model reasoning and §4.5 convergence), but the *flow*
+they describe is replaced by §0.
+
 ---
 
 ## 1. Staging model — bias toward the highest reasoning (DESIGN.md §4)
