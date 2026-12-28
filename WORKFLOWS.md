@@ -41,8 +41,9 @@ After one run of the installer, a fresh Omarchy machine should have:
    model by default (Pi: `models.json` + `settings.json`; Hermes: `config.yaml`).
 5. **Restore point #2** — a checkpoint of the known-good configured state.
 
-Then the installer hands off to Stage 1 (the agent interview), which proposes the
-final model; `deploy-final.sh` is applied only after you confirm and run it.
+Then the installer hands off to the model decision (the AI asks a couple of
+questions and decides keep-or-swap); `ai-apply` confirms any swap and generates
+`deploy-final.sh`, which you apply only after you confirm and run it.
 
 ---
 
@@ -86,13 +87,16 @@ installer covers it:
    ```
    (Use the model name Stage 0 selected — it is in `state.env` as
    `ACTIVE_MODEL`, aliased to `omarchy-coding`.)
-6. **Stage 1 starts automatically** — the installer hands off to it (no stall
-   between stages). It interviews you, researches the machine, judges the best
-   model, records `criteria.env`, and proposes with explicit reasoning — waiting
-   for your confirmation before writing `deploy-final.sh` (it never runs anything
-   itself). *Not in an interactive terminal? Run it yourself:
-   `pi "$(cat ~/.local/state/omarchy-local-ai/stage1-architect-prompt.md)"`.*
-7. Lint with `check-deploy`, review, run `deploy-final.sh` yourself.
+6. **The model decision starts automatically** — the installer hands off to it (no
+   stall between stages). It asks you a couple of short questions, then decides
+   whether the staged model fits or should be swapped, and records the decision
+   (`criteria.env` + `model-decision.env`). **It only decides** — it never writes
+   `deploy-final.sh` or runs anything itself. *Not in an interactive terminal?
+   Run it yourself: `pi "$(cat ~/.local/state/omarchy-local-ai/stage1-decision-prompt.md)"`
+   then `ai-apply`.*
+7. `ai-apply` confirms any swap with you, pulls + loads the model, repoints the
+   alias, and generates `deploy-final.sh`. Then lint with `check-deploy`, review,
+   run it yourself.
    `deploy-final.sh` creates the `omarchy-llm.service` systemd user unit so
    the server survives reboots from then on.
 
@@ -157,20 +161,21 @@ minimal install or a different distro.)
 
 1. Re-run the one-liner (Scenario 5) — state is preserved/refreshed.
 2. Stage 0 ends with: *"Neither Pi nor Hermes Agent found in PATH. Install
-   one of them (Pi is Omarchy's default harness), then run Stage 1."*
+   one of them (Pi is Omarchy's default harness), then run the model decision."*
 3. Install Pi (or Hermes), register the Lemonade endpoint for it (Scenario 1,
-   step 5 for Pi), then run the Stage 1 prompt it prints:
-   `pi "$(cat ~/.local/state/omarchy-local-ai/stage1-architect-prompt.md)"`
+   step 5 for Pi), then run the model-decision prompt it prints:
+   `pi "$(cat ~/.local/state/omarchy-local-ai/stage1-decision-prompt.md)"` then `ai-apply`
 
-## Scenario 7: Model swap after Stage 1
+## Scenario 7: Model swap (the decision)
 
-Stage 1 may recommend at most **one** swap (capped by `MAX_SWAPS=1` in
-`state.env`):
+The model decision may choose to swap the staged model for a better fit. The
+swap is the AI's one decision; `ai-apply` does the work and you confirm it:
 
-1. Stage 1 prints the exact `lemonade` pull/alias/restart commands and stops.
-2. You approve, restart Lemonade, re-run the Stage 1 prompt once.
-3. Stage 1 sees `STAGE1_SWAPS=1`, will not swap again, and proceeds to write
-   `deploy-final.sh`.
+1. The AI decides to swap and records it (`ai-decide --swap <model> ...`), then
+   stops — it never pulls anything itself.
+2. `ai-apply` asks you to confirm the pull, then pulls + loads the model and
+   repoints the `omarchy-coding` alias.
+3. `state.env` records the new `ACTIVE_MODEL`, so re-runs preserve your model.
 
 ## Scenario 8: Rollback
 

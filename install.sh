@@ -99,11 +99,11 @@ preflight_updates() {
       echo "WARN: continuing WITHOUT the kernel update, against recommendation." >&2
     elif [[ -n "$update_cmd" ]]; then
       echo "ERROR: run '${update_cmd}', reboot, then re-run this installer." >&2
-      echo "       To skip this check: SKIP_UPDATE_CHECK=1 curl -fsSL <url> | bash" >&2
+      echo "       To skip this check: curl -fsSL <url> | SKIP_UPDATE_CHECK=1 bash" >&2
       exit 1
     else
       echo "ERROR: run 'sudo pacman -Syu', reboot, then re-run this installer." >&2
-      echo "       To skip this check: SKIP_UPDATE_CHECK=1 curl -fsSL <url> | bash" >&2
+      echo "       To skip this check: curl -fsSL <url> | SKIP_UPDATE_CHECK=1 bash" >&2
       exit 1
     fi
     return 0
@@ -202,7 +202,7 @@ EOF
 
 echo "-> Installing helper scripts into ${BIN_DIR}..."
 mkdir -p "$BIN_DIR"
-for helper in check-deploy.sh rollback-last.sh clean-models.sh make-deploy.sh; do
+for helper in check-deploy.sh rollback-last.sh clean-models.sh make-deploy.sh ai-decide.sh ai-apply.sh; do
   cp "$INSTALL_DIR/$helper" "${BIN_DIR}/$(basename "$helper" .sh)"
   chmod +x "${BIN_DIR}/$(basename "$helper" .sh)"
 done
@@ -226,50 +226,53 @@ case ":${PATH}:" in
     ;;
 esac
 
-# Stage 1 handoff. Per DESIGN.md §2 the one-liner never stalls between stages:
-# with an interactive tty and the Pi harness, launch Stage 1 directly — it
-# interviews the user, researches the machine, judges, proposes, and waits for
-# confirmation. Without a tty (or for Hermes / no harness), print the exact
-# command to run instead.
+# Model-decision handoff (Route 2: AI decides, scripts do). Per DESIGN.md the
+# one-liner never stalls between stages: with an interactive tty and the Pi
+# harness, launch the decision session directly — the AI asks a couple of
+# questions and decides keep-or-swap. Then the apply script (never the AI)
+# confirms any swap and generates the reviewable deploy-final.sh. Without a tty
+# (or for Hermes / no harness), print the exact commands to run instead.
 STATE_ENV="${HOME}/.local/state/${REPO_NAME}/state.env"
-PROMPT_FILE="${HOME}/.local/state/${REPO_NAME}/stage1-architect-prompt.md"
+PROMPT_FILE="${HOME}/.local/state/${REPO_NAME}/stage1-decision-prompt.md"
 HARNESS_VAL="$(sed -n 's/^HARNESS=//p' "$STATE_ENV" 2>/dev/null | head -1)"
-STAGE1_DESC="the local AI interviews you about what you need this AI for, researches this machine, and proposes the best-fit model — you confirm before anything changes, and it writes a reviewable deploy-final.sh but never runs it"
+DECIDE_DESC="the local AI asks a couple of questions about what you need this AI for, then decides whether the staged model fits or should be swapped — it only decides; scripts do the rest, and you confirm + review before anything is applied"
 
 echo ""
 if [[ "$HARNESS_VAL" == "pi" ]] && has_tty && [[ -f "$PROMPT_FILE" ]]; then
-  echo "=== Starting Stage 1 — the model interview ==="
-  echo "${STAGE1_DESC}."
-  echo "If it recommends a model swap (capped at 1), approve it, restart Lemonade"
-  echo "(systemctl --user restart lemond), then run Stage 1 once more."
+  echo "=== Model decision ==="
+  echo "${DECIDE_DESC}."
   echo ""
-  # Hand Stage 1 the tty (install.sh may itself be piped from curl), and never
-  # let a non-zero Stage 1 exit abort the installer.
+  # Hand the decision session the tty (install.sh may itself be piped from
+  # curl), and never let a non-zero exit abort the installer.
   pi "$(cat "$PROMPT_FILE")" </dev/tty || true
   echo ""
-  echo "Stage 1 finished."
+  echo "Decision session finished — applying."
+  # Apply is a script step: it confirms any swap, then generates the reviewable
+  # deploy-final.sh. The AI never runs it; the installer does.
+  if [[ -x "${BIN_DIR}/ai-apply" ]]; then
+    "${BIN_DIR}/ai-apply" </dev/tty || true
+  fi
 elif [[ "$HARNESS_VAL" == "pi" ]]; then
-  echo "NEXT STEP — run Stage 1 yourself (auto-start needs an interactive tty)."
-  echo "${STAGE1_DESC}."
+  echo "NEXT STEP — run the model decision yourself (auto-start needs an interactive tty)."
+  echo "${DECIDE_DESC}."
   echo ""
   echo "  pi \"\$(cat ${PROMPT_FILE})\""
+  echo "  ai-apply"
   echo ""
-  echo "If Stage 1 recommends a model swap (capped at 1), approve it, restart"
-  echo "Lemonade (systemctl --user restart lemond), then run that command once more."
+  echo "ai-apply confirms any swap, then generates deploy-final.sh for you to review."
 elif [[ "$HARNESS_VAL" == "hermes" ]]; then
-  echo "NEXT STEP — launch Hermes and pass it the Stage 1 prompt."
-  echo "${STAGE1_DESC}."
+  echo "NEXT STEP — launch Hermes and pass it the model-decision prompt, then run ai-apply."
+  echo "${DECIDE_DESC}."
   echo ""
   echo "  Prompt file: ${PROMPT_FILE}"
-  echo ""
-  echo "If Stage 1 recommends a model swap (capped at 1), approve it, restart"
-  echo "Lemonade (systemctl --user restart lemond), then pass the prompt again."
+  echo "  Then:        ai-apply"
 else
   echo "NEXT STEP — no harness was found. Install Pi (ships with Omarchy) or"
-  echo "Hermes, re-run this installer, then run the Stage 1 prompt:"
+  echo "Hermes, re-run this installer, then run the model-decision prompt:"
   echo ""
   echo "  ${PROMPT_FILE}"
+  echo "  Then:        ai-apply"
 fi
 echo ""
-echo "Helpers: check-deploy, rollback-last, clean-models"
+echo "Helpers: check-deploy, rollback-last, clean-models, make-deploy, ai-decide, ai-apply"
 echo "Docs:    ${INSTALL_DIR}/README.md"

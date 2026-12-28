@@ -21,7 +21,7 @@ updates are pending it offers to run `omarchy update` for you; after applying
 them it stops and asks you to reboot, then re-run (a reboot is required after
 kernel updates). Declining, or having no terminal, continues against the
 recommendation with a warning. To skip the check entirely:
-`SKIP_UPDATE_CHECK=1 curl -fsSL ... | bash`.
+`curl -fsSL ... | SKIP_UPDATE_CHECK=1 bash`.
 
 Re-running the installer is always safe: it detects upgrades, preserves Stage 1
 progress (including the 1-swap cap), and never touches your backups.
@@ -34,23 +34,29 @@ see [WORKFLOWS.md](WORKFLOWS.md).
 
 The one-liner above installs the repo, **runs Stage 0 for you** (GPU detection,
 model pick + download, harness configuration, two restore points), and then
-**automatically starts Stage 1** — it never stalls between stages. In short:
+**automatically starts the model decision** — it never stalls between stages.
+In short:
 
-1. **Stage 1 starts on its own** — the local AI **interviews you** about what you
-   need, researches the machine, judges the best model for your use case, and
-   writes a reviewable `deploy-final.sh` (it never runs anything itself, and it
-   waits for your confirmation before changing anything).
+1. **The model decision starts on its own** — the local AI asks you a couple of
+   short questions (what you'll use this AI for, speed vs. quality, any vision /
+   long-context need), then decides whether the staged model fits or should be
+   swapped. **The AI only decides** — it records the decision and stops; it never
+   writes files or runs the setup itself.
 
    Not in an interactive terminal, so it couldn't auto-start? Run it yourself:
 
    ```bash
-   pi "$(cat ~/.local/state/omarchy-local-ai/stage1-architect-prompt.md)"
+   pi "$(cat ~/.local/state/omarchy-local-ai/stage1-decision-prompt.md)"
+   ai-apply
    ```
 
-   Using Hermes instead of Pi? Launch Hermes and pass that file.
+   Using Hermes instead of Pi? Launch Hermes and pass that file, then run
+   `ai-apply`.
 
-2. If Stage 1 recommends a model swap (capped at 1), approve it, restart
-   Lemonade (`systemctl --user restart lemond`), and run the prompt once more.
+2. **Apply does the work** — `ai-apply` confirms the swap with you (if one was
+   decided), pulls + loads the model, repoints the `omarchy-coding` alias, and
+   generates a reviewable `deploy-final.sh`. It never edits your OS directly.
+
 3. Then: `check-deploy` to lint, read
    `~/.local/state/omarchy-local-ai/deploy-final.sh`, and run it yourself.
 
@@ -68,15 +74,15 @@ this list is the complete picture (and the path for a manual git clone).
    3. Starts the Lemonade server if needed (systemd user unit `lemond`; port from `lemonade config`, default 13305)
    4. Queries the live catalog and scores candidates — tool-calling family reputation, MoE active params, quant quality, and fit headroom (sweet spot 60–80% of budget, not 100%; flagship-first above 32 GB) — then pulls + aliases the best staging default (`omarchy-coding`). *Direction (DESIGN.md §4): the staging pick is being tuned toward the **highest-reasoning** model — newest-first as the reasoning proxy, with a Pi-sized reserve (the interview runs in Pi, so the Hermes cache cost is not charged to the staging model).*
    5. Sizes the context cache (`CTX_SIZE` in `state.env`), raised to cover the harness's fixed prompt budget when Hermes is present. *Direction: the **staging** model is sized for the Pi-conducted interview, so it is not penalized by the Hermes-scale cache cost (DESIGN.md §4.2).*
-   6. **Sets the default harness** — Pi (preferred) or Hermes configured to use the local model (configs backed up first)
-   7. Writes `state.env` + `environment.d/ai.conf`, copies the Stage 1 prompt
+   6. **Sets the harness** — you choose Pi or Hermes; it's configured to use the local model (configs backed up first)
+   7. Writes `state.env` + `environment.d/ai.conf`, copies the model-decision prompt
    8. **Restore point #2** — checkpoint of the known-good configured state
 
    Safe to re-run: Stage 1 progress is preserved.
-3. Stage 1 — `install.sh` starts it automatically after Stage 0 (interactive
+3. Model decision — `install.sh` starts it automatically after Stage 0 (interactive
    tty). Manual clone or no tty? Run it yourself:
-   `pi "$(cat ~/.local/state/omarchy-local-ai/stage1-architect-prompt.md)"`
-4. If Stage 1 recommends a swap (capped at 1 swap, preserved across re-runs), approve it, restart Lemonade, and re-run the prompt once.
+   `pi "$(cat ~/.local/state/omarchy-local-ai/stage1-decision-prompt.md)"` then `ai-apply`
+4. `ai-apply` confirms the swap with you (if one was decided), pulls + loads the model, and generates `deploy-final.sh`.
 5. Lint the generated script: `check-deploy`
 6. Review `~/.local/state/omarchy-local-ai/deploy-final.sh`, then run it.
 7. Revert user configs anytime with `rollback-last` (or `omarchy-snapshot restore <id>` for root).

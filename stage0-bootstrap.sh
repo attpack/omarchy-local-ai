@@ -9,7 +9,7 @@ ENDPOINT="http://${HOST}:${PORT}/v1"
 ALIAS_NAME="omarchy-coding"
 STATE_DIR="$HOME/.local/state/omarchy-local-ai"
 STATE_FILE="$STATE_DIR/state.env"
-PROMPT_DST="$STATE_DIR/stage1-architect-prompt.md"
+PROMPT_DST="$STATE_DIR/stage1-decision-prompt.md"
 
 mkdir -p "$STATE_DIR" "$HOME/.config/environment.d" "$HOME/.hermes"
 
@@ -437,7 +437,31 @@ configure_harness() {
     fi
   done
 
-  if command -v pi >/dev/null 2>&1; then
+  # Route 2: the harness is an explicit user choice, not auto-detect. If both
+  # Pi and Hermes are available, ask; otherwise use what exists.
+  local have_pi=0 have_hermes=0 choice=""
+  command -v pi >/dev/null 2>&1 && have_pi=1
+  command -v hermes >/dev/null 2>&1 && have_hermes=1
+  if (( have_pi && have_hermes )); then
+    local reply="" have_tty=0
+    if (exec </dev/tty) 2>/dev/null; then
+      have_tty=1
+      printf 'Which harness do you want? Pi (Omarchy default) or Hermes? [Pi/Hermes, default Pi]: '
+      read -r reply < /dev/tty 2>/dev/null || reply=""
+    fi
+    case "$(printf '%s' "$reply" | tr '[:upper:]' '[:lower:]')" in
+      hermes|h) choice="hermes" ;;
+      *)        choice="pi" ;;
+    esac
+  elif (( have_pi )); then
+    choice="pi"
+  elif (( have_hermes )); then
+    choice="hermes"
+  else
+    choice="none"
+  fi
+
+  if [[ "$choice" == "pi" ]]; then
     HARNESS="pi"
     if python3 - "$ENDPOINT" "$ALIAS_NAME" "$CTX_SIZE" <<'PYEOF'
 import json, os, sys
@@ -481,7 +505,7 @@ PYEOF
     else
       echo "WARN: could not configure Pi automatically; see WORKFLOWS.md." >&2
     fi
-  elif command -v hermes >/dev/null 2>&1; then
+  elif [[ "$choice" == "hermes" ]]; then
     HARNESS="hermes"
     local cfg="$HOME/.hermes/config.yaml"
     if [[ -f "$cfg" ]]; then
@@ -522,25 +546,29 @@ LOCAL_LLM_MODEL=$ALIAS_NAME
 HERMES_LOCAL_MODEL=$ALIAS_NAME
 EOF
 
-if [[ -f "$SCRIPT_DIR/stage1-architect-prompt.md" ]]; then
-  cp -a "$SCRIPT_DIR/stage1-architect-prompt.md" "$PROMPT_DST"
+if [[ -f "$SCRIPT_DIR/stage1-decision-prompt.md" ]]; then
+  cp -a "$SCRIPT_DIR/stage1-decision-prompt.md" "$PROMPT_DST"
 fi
 
 # Second restore point: the system is now in a known-good configured state
 # (model pulled, cache sized, harness default set). Roll back to here anytime.
 checkpoint "stage0-complete"
 
-# Stage 1 is harness-agnostic: the prompt is plain Markdown that any coding
-# agent can run. The default harness was configured above.
+# Route 2: the AI's only job is the model decision. The prompt is plain
+# Markdown any coding agent can run; after it decides, `ai-apply` does the
+# rest (confirms any swap, generates deploy-final.sh for review).
 if [[ "$HARNESS" == "pi" ]]; then
-  echo "Next: launch Pi and run the Stage 1 prompt:"
+  echo "Next: launch Pi and run the model-decision prompt:"
   echo "  pi \"\$(cat $PROMPT_DST)\""
+  echo "Then: ai-apply"
 elif [[ "$HARNESS" == "hermes" ]]; then
   echo "Next: launch Hermes and pass: $PROMPT_DST"
+  echo "Then: ai-apply"
 else
   echo "NOTE: No harness configured yet. Install Pi (ships with Omarchy) or" >&2
-  echo "Hermes, then re-run this installer, and run the Stage 1 prompt:"
+  echo "Hermes, then re-run this installer, and run the model-decision prompt:"
   echo "  $PROMPT_DST"
+  echo "Then: ai-apply"
 fi
 
 if curl -sf "${ENDPOINT}/models" >/dev/null 2>&1; then
