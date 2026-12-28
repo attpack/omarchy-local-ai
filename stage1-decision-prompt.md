@@ -34,7 +34,10 @@ better fit:
 - If the staged model already fits the use case, keep it — no swap needed.
 
 ## 4. Record the decision (the only command you run)
-- Keep:  `ai-decide --keep`
+Always pass the use case + preference so the record is accurate — even when
+keeping:
+- Keep:  `ai-decide --keep --use-case <coding|writing|general|desktop>
+         --preference <speed|balanced|quality> [--vision] [--long-context]`
 - Swap:  `ai-decide --swap <model> --use-case <coding|writing|general|desktop>
          --preference <speed|balanced|quality> [--vision] [--long-context]`
 
